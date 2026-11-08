@@ -1,13 +1,16 @@
 -- Character looks: body colours per mesh + socket items.
--- Used by modules/character_builder.lua for NPCs, enemies and bosses.
+-- `items[x].model` points at a generated low-poly variant slot in character.collection.
+-- `body_scale` lets one base body produce runners, brutes and bosses without new meshes.
+local registry = require("modules.registry")
+
 local M = {}
 
-M.presets = {
+local PRESETS = {
 	blacksmith = {
 		name = "Вулкан",
 		body = { skin_color = "dark_soot", torso = "leather", legs = "leather_dark", belt = "rust" },
 		sockets = { head = "goggles", hand_r = "smith_hammer" },
-		scale = 1.15,
+		scale = 1.15, body_scale = { torso = 1.1, arm = 1.12, leg = 1.05 },
 	},
 	trainer = {
 		name = "Кассий",
@@ -25,32 +28,31 @@ M.presets = {
 		name = "Мясник Свалки",
 		body = { skin_color = "mutant_pale", torso = "rust_dark", legs = "tire", belt = "rust" },
 		sockets = { head = "welding_mask", hand_r = "circular_saw_machete", hand_l = "car_door_shield", pads = "rust" },
-		scale = 1.3,
+		scale = 1.3, body_scale = { torso = 1.25, arm = 1.22, leg = 1.15, head = 1.05 },
 	},
 	boss_tier_2 = {
 		name = "Королева Дюн",
 		body = { skin_color = "tan", torso = "brass", legs = "leather_dark", belt = "steel" },
 		sockets = { head = "centurion_helmet", hand_r = "circular_saw_machete", pads = "brass" },
-		scale = 1.25,
+		scale = 1.25, body_scale = { torso = 1.08, arm = 1.05, leg = 1.1 },
 	},
 	boss_tier_3 = {
 		name = "Реактор-Кулак",
 		body = { skin_color = "mutant_green", torso = "steel", legs = "steel_dark", belt = "copper" },
 		sockets = { head = "welding_mask", hand_r = "smith_hammer", hand_l = "car_door_shield", pads = "copper" },
-		scale = 1.4,
+		scale = 1.4, body_scale = { torso = 1.3, arm = 1.35, leg = 1.2, head = 1.08 },
 	},
-	-- regular enemies
 	runner = {
 		name = "Бегун",
 		body = { skin_color = "tan", torso = "rags", legs = "rags", belt = "leather_dark" },
 		sockets = { hand_r = "shiv" },
-		scale = 0.9,
+		scale = 0.9, body_scale = { torso = 0.84, arm = 0.9, leg = 0.95 },
 	},
 	minion = {
 		name = "Миньон",
 		body = { skin_color = "pale", torso = "rags", legs = "rags", belt = "rags" },
 		sockets = { hand_r = "shiv" },
-		scale = 0.85,
+		scale = 0.85, body_scale = { torso = 0.8, arm = 0.86, leg = 0.9 },
 	},
 	raider = {
 		name = "Рейдер",
@@ -62,21 +64,20 @@ M.presets = {
 		name = "Метатель",
 		body = { skin_color = "pale", torso = "cloth_blue", legs = "leather", belt = "leather_dark" },
 		sockets = { hand_r = "dart", back = "quiver" },
-		scale = 0.95,
+		scale = 0.95, body_scale = { torso = 0.92, arm = 0.95 },
 	},
 	mutant = {
 		name = "Мутант",
 		body = { skin_color = "mutant_green", torso = "mutant_green", legs = "rags", belt = "rags" },
 		sockets = { hand_r = "claw" },
-		scale = 1.1,
+		scale = 1.1, body_scale = { torso = 1.12, arm = 1.18, leg = 1.06 },
 	},
 	brute = {
 		name = "Громила",
 		body = { skin_color = "dark_soot", torso = "tire", legs = "leather_dark", belt = "rust" },
 		sockets = { hand_r = "nail_bat", hand_l = "manhole_cover", pads = "tire", head = "welding_mask" },
-		scale = 1.2,
+		scale = 1.2, body_scale = { torso = 1.28, arm = 1.28, leg = 1.12, head = 1.04 },
 	},
-	-- camp background gladiators
 	gladiator_a = {
 		name = "Гладиатор",
 		body = { skin_color = "tan", torso = "leather", legs = "rags", belt = "rust" },
@@ -90,27 +91,36 @@ M.presets = {
 		scale = 1.05,
 	},
 }
+local PMETA = { order = { "blacksmith", "trainer", "merchant", "boss_tier_1", "boss_tier_2", "boss_tier_3", "runner", "minion", "raider", "thrower", "mutant", "brute", "gladiator_a", "gladiator_b" } }
+for i, id in ipairs(PMETA.order) do PMETA[id] = { tags = { "preset" }, sort = i } end
+registry.define_all("preset", PRESETS, PMETA)
 
--- Socket items: which part of character.collection they use, its size and colour.
-M.items = {
-	goggles = { part = "helmet", scale = { 0.38, 0.1, 0.38 }, color = "brass" },
-	centurion_helmet = { part = "helmet", scale = { 0.42, 0.24, 0.42 }, color = "brass" },
-	turban_gasmask = { part = "helmet", scale = { 0.46, 0.28, 0.46 }, color = "cloth_blue" },
-	welding_mask = { part = "helmet", scale = { 0.42, 0.36, 0.44 }, color = "steel_dark" },
-	bandana = { part = "helmet", scale = { 0.38, 0.1, 0.38 }, color = "cloth_red" },
-	smith_hammer = { part = "weapon", scale = { 0.26, 0.2, 0.7 }, color = "steel_dark" },
-	wooden_spatha = { part = "weapon", scale = { 0.04, 0.14, 0.95 }, color = "wood" },
-	circular_saw_machete = { part = "weapon", scale = { 0.55, 0.06, 0.9 }, color = "steel" },
-	shiv = { part = "weapon", scale = { 0.04, 0.08, 0.5 }, color = "steel_dark" },
-	pipe = { part = "weapon", scale = { 0.08, 0.08, 0.9 }, color = "rust" },
-	nail_bat = { part = "weapon", scale = { 0.14, 0.14, 1.05 }, color = "wood" },
-	dart = { part = "weapon", scale = { 0.05, 0.05, 0.8 }, color = "rust_dark" },
-	claw = { part = "weapon", scale = { 0.2, 0.06, 0.4 }, color = "mutant_pale" },
-	round_shield = { part = "shield", scale = { 0.62, 0.62, 0.08 }, color = "wood" },
-	car_door_shield = { part = "shield", scale = { 0.8, 0.7, 0.08 }, color = "barrel_red" },
-	manhole_cover = { part = "shield", scale = { 0.7, 0.7, 0.07 }, color = "steel_dark" },
-	large_junk_pack = { part = "back", scale = { 0.6, 0.7, 0.36 }, color = "rags" },
-	quiver = { part = "back", scale = { 0.22, 0.6, 0.18 }, color = "leather" },
+-- Socket items: model = variant slot from character.collection, color = palette tint.
+local ITEMS = {
+	goggles = { part = "helmet", model = "helm_goggles", color = "brass" },
+	centurion_helmet = { part = "helmet", model = "helm_centurion", color = "brass" },
+	turban_gasmask = { part = "helmet", model = "helm_goggles", color = "cloth_blue" },
+	welding_mask = { part = "helmet", model = "helm_welding", color = "steel_dark" },
+	bandana = { part = "helmet", model = "helm_goggles", color = "cloth_red" },
+	smith_hammer = { part = "weapon", model = "weapon_hammer", color = "steel_dark" },
+	wooden_spatha = { part = "weapon", model = "weapon_machete", color = "wood" },
+	circular_saw_machete = { part = "weapon", model = "weapon_saw", color = "steel" },
+	shiv = { part = "weapon", model = "weapon_shiv", color = "steel_dark" },
+	pipe = { part = "weapon", model = "weapon_pipe", color = "rust" },
+	nail_bat = { part = "weapon", model = "weapon_bat", color = "wood" },
+	dart = { part = "weapon", model = "weapon_shiv", color = "rust_dark" },
+	claw = { part = "weapon", model = "weapon_claw", color = "mutant_pale" },
+	round_shield = { part = "shield", model = "shield_round", color = "wood" },
+	car_door_shield = { part = "shield", model = "shield_door", color = "barrel_red" },
+	manhole_cover = { part = "shield", model = "shield_manhole", color = "steel_dark" },
+	large_junk_pack = { part = "back", model = "back_pack", color = "rags" },
+	quiver = { part = "back", model = "back_quiver", color = "leather" },
 }
+local IMETA = { order = { "goggles", "centurion_helmet", "turban_gasmask", "welding_mask", "bandana", "smith_hammer", "wooden_spatha", "circular_saw_machete", "shiv", "pipe", "nail_bat", "dart", "claw", "round_shield", "car_door_shield", "manhole_cover", "large_junk_pack", "quiver" } }
+for i, id in ipairs(IMETA.order) do IMETA[id] = { tags = { ITEMS[id].part }, sort = i } end
+registry.define_all("item", ITEMS, IMETA)
+
+M.presets = registry.table("preset")
+M.items = registry.table("item")
 
 return M

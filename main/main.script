@@ -19,6 +19,16 @@ local function load_scene(self, name)
 	msg.post(PROXIES[name], "async_load")
 end
 
+-- A goto can arrive while a proxy is still loading/unloading. Keep the latest
+-- request instead of silently dropping it (old behaviour could strand the player).
+local function request_scene(self, name)
+	if self.loading or self.pending then
+		self.queued = name
+		return
+	end
+	load_scene(self, name)
+end
+
 function init(self)
 	msg.post(".", "acquire_input_focus")
 	profile.load()
@@ -32,18 +42,23 @@ end
 
 function on_message(self, message_id, message, sender)
 	if message_id == hash("goto") then
-		if self.loading or self.pending then
-			return
-		end
-		load_scene(self, message.scene)
+		request_scene(self, message.scene)
 	elseif message_id == hash("proxy_loaded") then
 		msg.post(sender, "init")
 		msg.post(sender, "enable")
 		self.loading = false
+		if self.queued then
+			local next_scene = self.queued
+			self.queued = nil
+			if next_scene ~= self.current then
+				request_scene(self, next_scene)
+			end
+		end
 	elseif message_id == hash("proxy_unloaded") then
 		self.current = nil
-		local next_scene = self.pending
+		local next_scene = self.pending or self.queued
 		self.pending = nil
+		self.queued = nil
 		if next_scene then
 			load_scene(self, next_scene)
 		end

@@ -2,7 +2,7 @@
 -- The arena writes `hud`, the combat GUI reads it; GUIs push `requests` back.
 local M = {}
 
--- What the arena should run next. mode: tournament | survival | challenge | sparring
+-- What the arena should run next. mode: tournament | survival | challenge | sparring | arena
 M.next_match = { mode = "tournament", arena = 1 }
 
 -- Last match outcome, shown in the camp.
@@ -10,6 +10,12 @@ M.last_result = nil
 
 -- Camp camera focus: nil | "blacksmith" | "trainer" | "merchant" | "gate"
 M.camp_focus = nil
+-- Nearby interactable written by scenes/camp/camp.script:
+-- { id, title, x, y } where x/y are screen-space pixels for the floating prompt.
+M.camp_prompt = nil
+-- Mobile camp joystick (-1..1). Keyboard camp movement lives in camp.script.
+M.camp_move_x = 0
+M.camp_move_y = 0
 
 M.hud = {}
 M.requests = {}
@@ -25,11 +31,15 @@ function M.reset_hud()
 		prompt_pickup = false,
 		aiming = false, aim_charge = 0,
 		floaters = {},
+		combo = 0, combo_t = 0,
+		damage_flash = 0,
 		window = nil, -- nil | "defeat" | "results" | "pause"
 		result = nil,
 		can_revive = false,
 		melee_enabled = true, throw_enabled = true,
 		low_hp = false,
+		has_shield = false,
+		guarding = false, guard_broken = false, guard_style = "weapon",
 	}
 	M.requests = {}
 end

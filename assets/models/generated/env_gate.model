@@ -1,0 +1,9 @@
+mesh: "/assets/models/generated/env_gate.glb"
+name: "{{NAME}}"
+materials {
+  name: "default"
+  material: "/assets/materials/palette_vc.material"
+}
+skeleton: ""
+animations: ""
+default_animation: ""

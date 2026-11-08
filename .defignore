@@ -1,0 +1,8 @@
+# Keep concept art, Blender sources and generator scripts out of the web bundle.
+/assets/references/
+/tools/
+/docs/
+/assets/blender/
+/poki.zip
+/x/
+/dist/

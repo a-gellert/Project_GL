@@ -32,7 +32,7 @@ key_trigger {
 }
 key_trigger {
   input: KEY_Q
-  action: "cam_left"
+  action: "kick"
 }
 key_trigger {
   input: KEY_SPACE

@@ -2,8 +2,8 @@
 -- so a future 256x256 palette atlas can replace it one-to-one.
 local M = {}
 
-local function c(r, g, b)
-	return vmath.vector4(r / 255, g / 255, b / 255, 1)
+local function c(r, g, b, a)
+	return vmath.vector4(r / 255, g / 255, b / 255, a and (a / 255) or 1)
 end
 
 M.colors = {
@@ -36,8 +36,9 @@ M.colors = {
 	crowd = c(80, 66, 60),
 	barrel = c(70, 92, 70),
 	barrel_red = c(140, 50, 36),
-	-- fx
-	shadow = c(70, 52, 36),
+	-- fx / contact shadows (with alpha blending)
+	shadow = c(38, 26, 16, 175),
+	shadow_soft = c(60, 42, 28, 90),
 	spark = c(255, 210, 90),
 	blood = c(150, 20, 20),
 	shock = c(120, 200, 255),

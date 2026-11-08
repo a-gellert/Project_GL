@@ -26,6 +26,7 @@ local H_MOVE_RIGHT = hash("move_right")
 local H_CAM_LEFT = hash("cam_left")
 local H_CAM_RIGHT = hash("cam_right")
 local H_DASH = hash("dash")
+local H_KICK = hash("kick")
 local H_PICKUP = hash("pickup")
 local H_THROW = hash("throw")
 local H_BLOCK = hash("block")
@@ -46,6 +47,7 @@ local function create_hud(self)
 	self.hp_bar = ui.bar(self.druid, tl, 40, -50, 480, 38, ui.colors.hp)
 	self.hp_text = self.druid:new_text(ui.text(self.hp_bar.bg, 240, 0, "100/100", 0.6, ui.colors.text, 460, 36), "")
 	self.st_bar = ui.bar(self.druid, tl, 40, -92, 380, 18, ui.colors.stamina)
+	self.guard_text = self.druid:new_text(ui.text(tl, 440, -92, "", 0.55, ui.colors.text_dim, 360, 30, gui.PIVOT_W), "")
 	self.ammo_text = self.druid:new_text(ui.text(tl, 40, -135, "", 0.6, ui.colors.text, 600, 40, gui.PIVOT_W), "")
 
 	local tc = ui.anchor(960, 1080, nil, gui.ANCHOR_TOP)
@@ -63,6 +65,8 @@ local function create_hud(self)
 
 	self.banner = ui.text(nil, 960, 760, "", 1.7, ui.colors.gold, 1600, 120)
 	gui.set_enabled(self.banner, false)
+	self.combo_text = ui.text(nil, 960, 470, "", 1.5, ui.colors.gold, 600, 100)
+	gui.set_enabled(self.combo_text, false)
 	self.hint = ui.multiline(nil, 960, 215, "", 0.7, ui.colors.text, 1500, 100)
 
 	self.prompt = ui.text(nil, 960, 360, "E — подобрать", 0.7, ui.colors.gold, 800, 50)
@@ -102,6 +106,7 @@ local function create_mobile_controls(self)
 		block = make_touch_button(br, -480, 150, 160, "ЩИТ", vmath.vector4(0.3, 0.45, 0.7, 0.7)),
 		throw = make_touch_button(br, -450, 390, 160, "ДРОТИК", vmath.vector4(0.7, 0.55, 0.2, 0.7)),
 		dash = make_touch_button(br, -230, 480, 140, "РЫВОК", vmath.vector4(0.4, 0.4, 0.4, 0.7)),
+		kick = make_touch_button(br, -680, 470, 140, "ПИНОК", vmath.vector4(0.6, 0.4, 0.25, 0.75)),
 		pickup = make_touch_button(br, -680, 300, 140, "ВЗЯТЬ", vmath.vector4(0.3, 0.6, 0.3, 0.8)),
 	}
 	self.touches = {}
@@ -173,6 +178,8 @@ local function on_multitouch(self, action)
 				input.throw_held = true
 			elseif role == "dash" then
 				input.press("dash")
+			elseif role == "kick" then
+				input.press("kick")
 			elseif role == "pickup" then
 				input.press("pickup")
 			end
@@ -222,11 +229,11 @@ local function open_window(self, kind)
 	if not kind then return end
 	if window.set_mouse_lock then window.set_mouse_lock(false) end
 	if kind == "pause" then
-		local m = ui.modal(self.druid, 640, 420, "Пауза")
-		ui.modal_button(self.druid, m, nil, 0, 40, 420, 90, "Продолжить", ui.colors.button_green, function()
+		local m = ui.modal(self.druid, 680, 420, "Пауза")
+		ui.modal_button(self.druid, m, nil, 0, 80, 500, 90, "Продолжить", ui.colors.button_green, function()
 			gs.push_request("resume")
 		end)
-		ui.modal_button(self.druid, m, nil, 0, -80, 420, 90, "Сдаться (в лагерь)", ui.colors.button_red, function()
+		ui.modal_button(self.druid, m, nil, 0, -60, 500, 90, "Сдаться (в лагерь)", ui.colors.button_red, function()
 			gs.push_request("surrender")
 		end)
 		self.modal = m
@@ -344,6 +351,15 @@ function update(self, dt)
 	self.hp_bar.progress:set_to(hud.hp_max > 0 and hud.hp / hud.hp_max or 0)
 	self.hp_text:set_text(math.ceil(hud.hp) .. " / " .. math.floor(hud.hp_max))
 	self.st_bar.progress:set_to(hud.stamina_max > 0 and hud.stamina / hud.stamina_max or 0)
+	if hud.guard_broken then
+		self.guard_text:set_text("ЗАЩИТА ПРОБИТА")
+		gui.set_color(self.guard_text.node, ui.colors.hp)
+	elseif hud.guarding then
+		self.guard_text:set_text(hud.guard_style == "shield" and "БЛОК: ЩИТ" or "БЛОК: ОРУЖИЕ")
+		gui.set_color(self.guard_text.node, ui.colors.text)
+	else
+		self.guard_text:set_text("")
+	end
 	if hud.secondary_title ~= "" then
 		local s = hud.secondary_title .. ": " .. hud.ammo .. "/" .. hud.ammo_max
 		if hud.reload > 0 then s = hud.secondary_title .. ": перезарядка..." end
@@ -380,14 +396,28 @@ function update(self, dt)
 	if hud.aiming then
 		self.charge_bar.progress:set_to(hud.aim_charge)
 	end
+	-- combo counter: pops on each chained hit, fades out in 1.4 s
+	local combo = hud.combo or 0
+	if combo > 1 and (hud.combo_t or 0) > 0 then
+		gui.set_enabled(self.combo_text, true)
+		gui.set_text(self.combo_text, "x" .. combo)
+		local a = math.min(1, (hud.combo_t or 0) / 0.45)
+		gui.set_color(self.combo_text, vmath.vector4(1, 0.82, 0.3, a))
+		local s = 1.25 + math.max(0, (hud.combo_t or 0) - 1.1) * 2.2
+		gui.set_scale(self.combo_text, vmath.vector3(s, s, 1))
+	else
+		gui.set_enabled(self.combo_text, false)
+	end
 	local pulse = hud.low_hp and (0.12 + math.sin(socket.gettime() * 6) * 0.06) or 0
-	gui.set_color(self.vignette, vmath.vector4(0.6, 0, 0, pulse))
+	local flash = (hud.damage_flash or 0) * 0.5
+	gui.set_color(self.vignette, vmath.vector4(0.6, 0, 0, math.max(pulse, flash)))
 
 	if self.mobile_roots and input.is_mobile then
 		local b = self.touch_buttons
 		gui.set_enabled(b.pickup, hud.prompt_pickup)
 		gui.set_enabled(b.throw, hud.throw_enabled)
 		gui.set_enabled(b.attack, hud.melee_enabled)
+		gui.set_enabled(b.kick, hud.melee_enabled)
 	end
 
 	spawn_floaters(self)
@@ -480,6 +510,9 @@ function on_input(self, action_id, action)
 		return true
 	elseif action_id == H_DASH then
 		if action.pressed then input.press("dash") end
+		return true
+	elseif action_id == H_KICK then
+		if action.pressed then input.press("kick") end
 		return true
 	elseif action_id == H_PICKUP then
 		if action.pressed then input.press("pickup") end

@@ -1,6 +1,6 @@
 [bootstrap]
 main_collection = /main/main.collectionc
-render = /builtins/render/default.renderc
+render = /render/game.renderc
 
 [script]
 shared_state = 1
@@ -12,9 +12,9 @@ high_dpi = 1
 vsync = 1
 
 [render]
-clear_color_red = 0.62
-clear_color_green = 0.47
-clear_color_blue = 0.33
+clear_color_red = 0.64
+clear_color_green = 0.48
+clear_color_blue = 0.34
 clear_color_alpha = 1
 
 [input]

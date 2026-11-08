@@ -1,5 +1,6 @@
--- Arena match controller: builds the arena, owns the pools and the combat world,
--- runs tournament series / survival waves / challenges, drives the camera and FX.
+-- Arena match controller. Builds the arena from the Blender asset kit, owns the
+-- pools and the combat world, runs modes through modules/match_modes.lua and
+-- turns combat events into juice (particles, shake, hit-stop, audio).
 local combat = require("modules.combat_system")
 local ai = require("modules.ai_brain")
 local builder = require("modules.character_builder")
@@ -10,23 +11,20 @@ local gs = require("modules.game_state")
 local input = require("modules.input_adapter")
 local palette = require("modules.palette")
 local ads = require("modules.ads")
+local quality = require("modules.quality")
+local fx = require("modules.fx")
+local camera = require("modules.camera_rig")
+local audio = require("modules.audio")
+local modes = require("modules.match_modes")
 local arenas_db = require("data.arenas_db")
 local weapons_db = require("data.weapons_db")
 local armor_db = require("data.armor_db")
 local enemies_db = require("data.enemies_db")
 local presets = require("data.npc_presets")
 
-local CHAR_POOL = 24
-local DART_POOL = 40
-local FX_POOL = 64
-local AIM_DOTS = 16
-
 local CAM_FOV = 0.9
-local CAM_NEAR = 0.1
-local CAM_FAR = 200
-local CAM_DIST = 6.2
 local LOOK_SENS = 0.0045
-local ANIM_NEAR = 15
+local AIM_DOTS = 16
 
 local UP = vmath.vector3(0, 1, 0)
 local HIDDEN = vmath.vector3(0, -100, 0)
@@ -35,31 +33,37 @@ local function color(name)
 	return palette.get(name)
 end
 
-local function spawn_static(self, factory_url, x, y, z, sx, sy, sz, color_name, yaw)
+-- Environment ------------------------------------------------------------------
+
+local function spawn_model(self, factory_url, x, y, z, sx, sy, sz, tint_name, yaw)
 	local rot = yaw and vmath.quat_rotation_y(yaw) or nil
 	local id = factory.create(factory_url, vmath.vector3(x, y, z), rot, nil, vmath.vector3(sx, sy, sz))
-	go.set(msg.url(nil, id, "model"), "tint", type(color_name) == "string" and color(color_name) or color_name)
+	if tint_name then
+		go.set(msg.url(nil, id, "model"), "tint", type(tint_name) == "string" and color(tint_name) or tint_name)
+	end
 	self.static[#self.static + 1] = id
 	return id
 end
 
--- Environment -----------------------------------------------------------------
+-- Flat no-texture contact shadow. The palette is warmer than pure black so
+-- the sand still reads through, like the baked shadows on the references.
+local function spawn_shadow(self, x, z, sx, sz, yaw, tint)
+	local id = factory.create("#shadow_factory", vmath.vector3(x, 0.035, z),
+		yaw and vmath.quat_rotation_y(yaw) or nil, nil, vmath.vector3(sx, 1, sz))
+	go.set(msg.url(nil, id, "model"), "tint", color(tint or "shadow"))
+	self.static[#self.static + 1] = id
+	return id
+end
 
 local function build_environment(self)
 	local def = self.def
 	local R = def.radius
-	local cube = "#cube_factory"
 	self.static = {}
 
-	spawn_static(self, cube, 0, -0.1, 0, R * 2 + 30, 0.2, R * 2 + 30, def.floor)
-	-- sand patches: subtle, darker than the floor
-	for _ = 1, 10 do
-		local a, d = math.random() * math.pi * 2, math.random() * (R - 2)
-		spawn_static(self, cube, math.sin(a) * d, 0.005, math.cos(a) * d, 0.8 + math.random() * 1.6, 0.02,
-			0.8 + math.random() * 1.6, "sand_dark", math.random() * 3)
-	end
+	-- faceted sand disc with baked patches (one draw call)
+	spawn_model(self, "#floor_factory", 0, 0, 0, R + 16, 1, R + 16)
 
-	-- wall ring with a gate gap at -Z
+	-- wall ring + stands with baked crowd silhouettes
 	local segments = 30
 	local seg_len = 2 * math.pi * (R + 0.5) / segments + 0.15
 	for i = 0, segments - 1 do
@@ -67,72 +71,117 @@ local function build_environment(self)
 		local x, z = math.sin(a) * (R + 0.5), math.cos(a) * (R + 0.5)
 		local is_gate = math.abs(z + R + 0.5) < 2 and math.abs(x) < 2
 		if not is_gate then
-			spawn_static(self, cube, x, 1.2, z, seg_len, 2.4, 1.0, i % 3 == 0 and "rust" or "wall", a)
-			-- stands
+			spawn_model(self, "#wall_factory", x, 0, z, seg_len, 1, 1, nil, a)
+			if i % 2 == 0 then
+				spawn_shadow(self, math.sin(a) * (R + 0.18), math.cos(a) * (R + 0.18),
+					seg_len * 2.1, 0.95, a)
+			end
 			local x2, z2 = math.sin(a) * (R + 3), math.cos(a) * (R + 3)
-			spawn_static(self, cube, x2, 2.2, z2, seg_len * 1.2, 4.4, 3.5, "concrete", a)
-			local x3, z3 = math.sin(a) * (R + 6.5), math.cos(a) * (R + 6.5)
-			spawn_static(self, cube, x3, 3.6, z3, seg_len * 1.45, 7.2, 3.5, "wall", a)
-		end
-	end
-	-- crowd silhouettes
-	for i = 1, 56 do
-		local a = math.random() * math.pi * 2
-		local row = math.random() < 0.5
-		local d = row and (R + 2.6 + math.random()) or (R + 6 + math.random())
-		local x, z = math.sin(a) * d, math.cos(a) * d
-		if not (z < -R and math.abs(x) < 3) then
-			local y = row and 4.9 or 7.7
-			local tints = { "crowd", "cloth_red", "leather", "cloth_blue", "rags" }
-			spawn_static(self, cube, x, y, z, 0.5, 0.9, 0.4, tints[math.random(#tints)], a)
+			spawn_model(self, "#stand_factory", x2, 0, z2, seg_len * 1.25, 1, 1, nil, a)
 		end
 	end
 
-	-- gate posts and bars
+	-- gate + animated bars
+	spawn_model(self, "#gate_factory", 0, 0, -R - 0.4, 1, 1, 1, nil, 0)
+	spawn_shadow(self, 0, -R - 0.25, 3.4, 1.3, 0)
 	local gz = -R - 0.4
-	spawn_static(self, cube, -2.2, 2, gz, 0.6, 4, 1.2, "rust_dark")
-	spawn_static(self, cube, 2.2, 2, gz, 0.6, 4, 1.2, "rust_dark")
-	spawn_static(self, cube, 0, 4.2, gz, 5, 0.6, 1.2, "rust_dark")
 	self.gate_bars = {}
 	for i = -3, 3 do
-		local id = spawn_static(self, cube, i * 0.55, 1.9, gz, 0.12, 3.8, 0.12, "steel_dark")
+		local id = spawn_model(self, "#cube_factory", i * 0.55, 1.9, gz, 0.12, 3.8, 0.12, "steel_dark")
 		self.gate_bars[#self.gate_bars + 1] = id
 	end
 
-	-- covers
+	-- scattered rocks / tires / statues outside the ring
+	for i = 1, 10 do
+		local a = math.random() * math.pi * 2
+		local d = R + 7 + math.random() * 9
+		local s = 1.5 + math.random() * 2.8
+		local x, z = math.sin(a) * d, math.cos(a) * d
+		spawn_shadow(self, x, z, s * 1.1, s * 1.1, math.random() * 6)
+		spawn_model(self, "#rock_factory", x, 0, z, s, s, s, "sand_dark", math.random() * 6)
+	end
+	for i = 1, 4 do
+		local a = math.random() * math.pi * 2
+		local d = R + 5 + math.random() * 4
+		local x, z = math.sin(a) * d, math.cos(a) * d
+		spawn_shadow(self, x, z, 1.3, 1.3, math.random() * 6)
+		spawn_model(self, "#tire_factory", x, 0, z, 1, 1, 1, "tire", math.random() * 6)
+	end
+	-- scrap heaps ring the arena as set dressing
+	for i = 1, 6 do
+		local a = (i / 6) * math.pi * 2 + 0.38
+		local d = R + 6.5 + (i % 3) * 1.5
+		local s = 0.9 + 0.15 * (i % 3)
+		local x, z = math.sin(a) * d, math.cos(a) * d
+		spawn_shadow(self, x, z, s * 1.5, s * 1.5, a + i)
+		spawn_model(self, "#scrap_factory", x, 0, z, s, s, s, nil, a + i)
+	end
+	spawn_shadow(self, -R - 3, -R + 2, 1.5, 1.0, 0.2)
+	spawn_model(self, "#statue_factory", -R - 3, 0, -R + 2, 1.2, 1.2, 1.2, nil, 0.2)
+	spawn_shadow(self, R + 3, -R + 2, 1.5, 1.0, -0.2)
+	spawn_model(self, "#statue_factory", R + 3, 0, -R + 2, 1.2, 1.2, 1.2, nil, -0.2)
+
+	-- torches around the gate and ring
+	for _, p in ipairs({ { -3.2, -R - 0.2 }, { 3.2, -R - 0.2 }, { -R - 1, 0 }, { R + 1, 0 } }) do
+		spawn_shadow(self, p[1], p[2], 0.55, 0.55, 0)
+		spawn_model(self, "#torch_factory", p[1], 0, p[2], 1, 1, 1)
+	end
+
+	-- banners flanking the gate
+	for i = -1, 1, 2 do
+		local x = i * (R * 0.34)
+		spawn_shadow(self, x, -R - 0.55, 1.0, 0.8, 0)
+		spawn_model(self, "#banner_factory", x, 0, -R - 0.6, 1.45, 1.45, 1.45, "cloth_red", i * 0.12)
+	end
+
+	-- Broken stone ring on the sand: orientation aid and a nod to the
+	-- concentric slabs in the reference arena.
+	for i = 1, 20 do
+		if i % 5 ~= 0 then
+			local a = i / 20 * math.pi * 2
+			local rr = R * 0.58
+			local x, z = math.sin(a) * rr, math.cos(a) * rr
+			spawn_model(self, "#cube_factory", x, 0.045, z, 1.9, 0.06, 0.72,
+				(i % 3 == 0) and "concrete" or "sand_dark", a)
+		end
+	end
+
+	-- covers: generated barrels and concrete blocks
 	self.props = {}
 	local k = R / 16
 	for _, p in ipairs(arenas_db.props) do
 		local kind, x, z = p[1], p[2] * k, p[3] * k
 		if kind == "barrel" then
 			local yaw = math.random() * 3
-			spawn_static(self, cube, x, 0.6, z, 0.9, 1.2, 0.9, math.random() < 0.5 and "barrel" or "barrel_red", yaw)
-			spawn_static(self, cube, x, 0.85, z, 0.96, 0.08, 0.96, "rust_dark", yaw)
-			self.props[#self.props + 1] = { x = x, z = z, r = 0.6, h = 1.2 }
+			spawn_shadow(self, x, z, 1.05, 1.05, yaw)
+			spawn_model(self, "#barrel_factory", x, 0, z, 1, 1, 1, math.random() < 0.5 and "barrel" or "barrel_red", yaw)
+			self.props[#self.props + 1] = { x = x, z = z, r = 0.55, h = 1.2 }
 		else
-			spawn_static(self, cube, x, 0.55, z, 1.8, 1.1, 1.0, "concrete", math.random() * 3)
+			local yaw = math.random() * 3
+			spawn_shadow(self, x, z, 1.9, 1.4, yaw)
+			spawn_model(self, "#block_factory", x, 0, z, 1, 1, 1, nil, yaw)
 			self.props[#self.props + 1] = { x = x, z = z, r = 0.95, h = 1.1 }
 		end
 	end
 	-- stakes along the wall
-	for i = 1, 8 do
-		local a = i / 8 * math.pi * 2 + 0.2
-		local x, z = math.sin(a) * (R - 0.6), math.cos(a) * (R - 0.6)
-		local id = spawn_static(self, cube, x, 0.9, z, 0.14, 1.8, 0.14, "wood", a)
-		go.set_rotation(vmath.quat_rotation_y(a) * vmath.quat_rotation_x(0.5), id)
+	for i = 1, 10 do
+		local a = i / 10 * math.pi * 2 + 0.2
+		local x, z = math.sin(a) * (R - 0.7), math.cos(a) * (R - 0.7)
+		spawn_shadow(self, x, z, 0.45, 0.45, a)
+		spawn_model(self, "#spike_factory", x, 0, z, 1, 1, 1, "wood", a)
 	end
 end
 
 local function open_gate(self, open)
 	for _, id in ipairs(self.gate_bars) do
-		go.animate(id, "position.y", go.PLAYBACK_ONCE_FORWARD, open and 5.6 or 1.9, go.EASING_OUTQUAD, 0.6)
+		go.animate(id, "position.y", go.PLAYBACK_ONCE_FORWARD, open and 5.6 or 1.9, go.EASING_OUTQUAD, 0.55)
 	end
 end
 
--- Pools -----------------------------------------------------------------------
+-- Pools ------------------------------------------------------------------------
 
 local function create_pools(self)
-	self.char_pool = pool.new(CHAR_POOL, function()
+	self.char_pool = pool.new(quality.char_pool, function()
 		local ids = collectionfactory.create("#character_factory", HIDDEN)
 		return { view = builder.attach(ids) }
 	end, function(obj)
@@ -140,57 +189,19 @@ local function create_pools(self)
 	end, function(obj)
 		builder.show(obj.view)
 	end)
-	self.dart_pool = pool.new_model_pool("#cube_factory", DART_POOL)
-	self.fx_pool = pool.new_model_pool("#cube_factory", FX_POOL)
+	self.dart_pool = pool.new_model_pool("#dart_factory", quality.dart_pool)
+	self.fx = fx.new("#fx_factory", "#cube_factory", quality.fx_pool)
+	fx.set_quality(self.fx, quality.fx_scale)
 	self.aim_dots = {}
 	for i = 1, AIM_DOTS do
 		local id = factory.create("#sphere_factory", HIDDEN, nil, nil, 0.12)
 		go.set(msg.url(nil, id, "model"), "tint", color("aim"))
 		self.aim_dots[i] = id
 	end
-	self.fx = {}
-end
-
--- FX ---------------------------------------------------------------------------
-
-local function burst(self, x, y, z, color_name, count, speed, size)
-	local c = color(color_name)
-	for _ = 1, count do
-		local obj = pool.acquire(self.fx_pool)
-		if not obj then return end
-		pool.set_tint(obj, c)
-		local a = math.random() * math.pi * 2
-		local s = speed * (0.5 + math.random())
-		local fx = {
-			obj = obj, x = x, y = y, z = z,
-			vx = math.cos(a) * s, vy = (0.5 + math.random()) * s, vz = math.sin(a) * s,
-			life = 0.35 + math.random() * 0.3, size = size or 0.09,
-		}
-		fx.max = fx.life
-		go.set_scale(fx.size, obj.id)
-		go.set_position(vmath.vector3(x, y, z), obj.id)
-		self.fx[#self.fx + 1] = fx
-	end
-end
-
-local function update_fx(self, dt)
-	for i = #self.fx, 1, -1 do
-		local f = self.fx[i]
-		f.life = f.life - dt
-		if f.life <= 0 then
-			pool.release(self.fx_pool, f.obj)
-			table.remove(self.fx, i)
-		else
-			f.vy = f.vy - 14 * dt
-			f.x, f.y, f.z = f.x + f.vx * dt, math.max(0.02, f.y + f.vy * dt), f.z + f.vz * dt
-			go.set_position(vmath.vector3(f.x, f.y, f.z), f.obj.id)
-			go.set_scale(f.size * (f.life / f.max), f.obj.id)
-		end
-	end
 end
 
 local function shake(self, amount)
-	self.shake = math.max(self.shake, amount)
+	camera.shake(self.cam, amount * (quality.shake_scale or 1))
 end
 
 -- Units ------------------------------------------------------------------------
@@ -209,12 +220,17 @@ local function make_player(self)
 		x = 0, z = self.def.radius * 0.25, r = 0.45, scale = 1,
 		hp = st.hp, str = st.str, agi = st.agi,
 		armor = armor_db.get(d.armor).armor,
-		speed = stats.get_move_speed(5.4, st.agi),
+		speed = stats.get_move_speed(4.4, st.agi),
 		atk_rate = stats.get_attack_rate(st.agi),
 		max_stamina = stats.get_max_stamina(st.agi),
 		dmg_base = melee.damage * (1 + profile.upgrade_level(d.melee) * weapons_db.UPGRADE_DAMAGE),
 		reach = melee.range, arc = melee.arc, windup = melee.windup, recovery = melee.recovery,
-		attack_cost = melee.stamina, max_combo = 2,
+		attack_cost = melee.stamina, max_combo = 4,
+		damage_type = melee.damage_type or "cut",
+		thrust_type = melee.thrust_type or "pierce",
+		heavy_type = melee.heavy_type or melee.damage_type or "cut",
+		weight = melee.weight or 1.0,
+		attacks = weapons_db.melee_profile(melee),
 		bleed_chance = (melee.bleed_chance or 0) + (profile.has_mod("barbed_wire") and 0.25 or 0),
 		shield = shield and { block = shield.block } or nil,
 		shock_on_block = shield ~= nil and profile.has_mod("battery"),
@@ -229,52 +245,83 @@ local function make_player(self)
 	return u
 end
 
-local function apply_challenge_rules(self)
-	local ch = self.challenge
-	if not ch then return end
-	self.player.melee_enabled = ch.melee ~= false
-	self.player.throw_enabled = ch.throw ~= false
-	if ch.kills then
-		-- darts challenge: give the dart set regardless of loadout
-		local darts = weapons_db.get("rebar_dart")
-		self.player.secondary = darts
-		self.player.ammo, self.player.ammo_max = 5, 5
+local function ring_spot(self, min_player_dist)
+	local R = self.def.radius
+	local px, pz = self.player and self.player.x or 0, self.player and self.player.z or 0
+	for _ = 1, 10 do
+		local a = math.random() * math.pi * 2
+		local rr = R * (0.42 + math.random() * 0.46)
+		local x, z = math.sin(a) * rr, math.cos(a) * rr
+		local dx, dz = x - px, z - pz
+		if dx * dx + dz * dz >= (min_player_dist or 4.5) ^ 2 then
+			return x, z
+		end
 	end
-	if ch.survive and not self.player.shield then
-		-- loaner shield for the shield challenge
-		self.player.shield = { block = 0.8 }
-	end
+	return 0, R * 0.7
 end
 
-local function spawn_enemy(self, kind)
+local function spawn_enemy(self, kind, opts)
+	opts = opts or {}
 	local e = enemies_db.enemies[kind]
 	if not e then return end
 	local obj = pool.acquire(self.char_pool)
 	if not obj then return end
-	local preset_id = kind == "boss" and self.def.boss or e.preset
+	local preset_id = opts.preset or (kind == "boss" and self.def.boss or e.preset)
 	local look = builder.apply_preset(obj.view, preset_id)
 	local mult = enemies_db.tier_mult(self.def.tier)
 	if self.match.mode == "sparring" then mult = 1 end
 	local R = self.def.radius
+	local x, z
+	if opts.x then
+		x, z = opts.x, opts.z
+	elseif opts.ring then
+		x, z = ring_spot(self, opts.min_player_dist)
+	else
+		x, z = (math.random() - 0.5) * 2.4, -R + 1.2
+	end
+	local profile = weapons_db.melee_profile({
+		arc = 100,
+		damage_type = e.damage_type,
+		thrust_type = e.thrust_type,
+		heavy_type = e.heavy_type,
+	})
+	local attacks
+	if e.attack_style == "overhead" then
+		attacks = { profile[4] }
+	elseif e.ai == "boss" then
+		attacks = { profile[1], profile[2], profile[4] }
+	else
+		attacks = { profile[1], profile[2], profile[4] }
+	end
 	local u = {
-		team = 2, kind = kind, name = presets.presets[preset_id].name,
-		x = (math.random() - 0.5) * 2.4, z = -R + 1.2,
+		team = opts.team or 2, kind = kind, name = presets.presets[preset_id].name,
+		x = x, z = z,
 		r = 0.45 * look.scale, scale = look.scale,
-		hp = e.hp * mult, armor = e.armor,
-		speed = e.speed, dmg_base = e.damage * mult, dmg_mult = mult,
+		hp = e.hp * mult * (opts.hp_mult or 1), armor = e.armor,
+		speed = e.speed, dmg_base = e.damage * mult * (opts.damage_mult or 1),
+		dmg_mult = mult * (opts.damage_mult or 1),
 		reach = e.ai == "thrower" and 1.8 or e.range, arc = 100,
 		windup = e.windup, recovery = e.recovery,
-		max_combo = e.boss and 3 or 1,
+		max_combo = math.min(e.combo or 1, #attacks),
+		damage_type = e.damage_type or "cut",
+		thrust_type = e.thrust_type or "pierce",
+		heavy_type = e.heavy_type or e.damage_type or "cut",
+		weight = e.weight or 1.0,
+		attacks = attacks,
 		poise = e.semi_boss or e.boss,
 		shield = e.shield and { block = 0.7 } or nil,
 		boss = e.boss, semi_boss = e.semi_boss,
 		projectile_weapon = e.ai == "thrower" and weapons_db.get("rebar_dart") or nil,
 		turn_rate = 7, face = math.pi,
 		scrap = e.scrap, xp = e.xp, gears = e.gears or 0,
+		arena = opts.arena or false,
 		view = obj.view, pool_obj = obj,
 	}
 	combat.add_unit(self.world, u)
 	ai.init_unit(u, e.ai)
+	if opts.team then
+		u.team = opts.team
+	end
 	if u.boss or u.semi_boss then
 		self.boss = u
 	end
@@ -287,61 +334,6 @@ end
 local function banner(self, text)
 	gs.hud.banner = text
 	gs.hud.banner_id = gs.hud.banner_id + 1
-end
-
-local function round_list(self, index)
-	local mode = self.match.mode
-	if mode == "tournament" then
-		local r = arenas_db.series[index]
-		if not r then return nil end
-		local list = {}
-		if r.horde then
-			for _ = 1, math.max(6, self.def.team_size) do list[#list + 1] = "minion" end
-		else
-			for _, k in ipairs(r.enemies) do list[#list + 1] = k end
-		end
-		return list, r.title
-	elseif mode == "survival" then
-		local w = arenas_db.survival[index]
-		if not w then return nil end
-		local list = {}
-		for _, k in ipairs(w) do list[#list + 1] = k end
-		-- bigger arenas bring bigger waves
-		for _ = 1, math.max(0, self.def.team_size - 5) do
-			list[#list + 1] = w[math.random(#w)]
-		end
-		return list, "Волна " .. index .. "/" .. #arenas_db.survival
-	elseif mode == "sparring" then
-		if index > 1 then return nil end
-		return { "raider" }, "Спарринг"
-	end
-	return nil
-end
-
-local function total_rounds(self)
-	local mode = self.match.mode
-	if mode == "tournament" then return #arenas_db.series end
-	if mode == "survival" then return #arenas_db.survival end
-	return 1
-end
-
-local function start_round(self, index)
-	self.round = index
-	if self.match.mode == "challenge" then
-		self.spawn_queue = {}
-		self.phase = "fight"
-		gs.hud.round_title = self.challenge.title
-		banner(self, self.challenge.title)
-		open_gate(self, true)
-		return
-	end
-	local list, title = round_list(self, index)
-	self.spawn_queue = list
-	self.spawn_timer = 1.0
-	self.phase = "fight"
-	gs.hud.round_title = title
-	banner(self, title)
-	open_gate(self, true)
 end
 
 local function heal_player(self, frac)
@@ -368,6 +360,11 @@ local function grant_trophy(self)
 			local p = self.player
 			p.dmg_base = w.damage
 			p.reach, p.arc, p.windup, p.recovery, p.attack_cost = w.range, w.arc, w.windup, w.recovery, w.stamina
+			p.damage_type = w.damage_type or "cut"
+			p.thrust_type = w.thrust_type or "pierce"
+			p.heavy_type = w.heavy_type or w.damage_type or "cut"
+			p.weight = w.weight or 1
+			p.attacks = weapons_db.melee_profile(w)
 			builder.set_weapon_visual(p.view, id)
 			return w.title
 		end
@@ -379,20 +376,10 @@ local function finish_match(self, victory)
 	if self.phase == "results" then return end
 	self.phase = "results"
 	ads.gameplay_stop()
+	ads.measure("match", self.match.mode, victory and "win" or "defeat")
 	local r = self.reward
-	local mode = self.match.mode
-	if victory then
-		if mode == "tournament" or mode == "survival" then
-			r.scrap = r.scrap + self.def.win_credits
-			r.xp = r.xp + math.floor(self.def.win_credits * 0.6)
-			if mode == "tournament" then
-				profile.data.series_won = profile.data.series_won + 1
-			end
-		elseif mode == "challenge" then
-			r.scrap = r.scrap + (self.challenge.reward_scrap or 0)
-			r.gears = r.gears + (self.challenge.reward_gears or 0)
-			r.xp = r.xp + 60
-		end
+	if self.mode.reward then
+		self.mode.reward(self, r, victory)
 	end
 	local d = profile.data
 	d.scrap = d.scrap + r.scrap
@@ -428,7 +415,7 @@ local function finish_match(self, victory)
 end
 
 local function on_round_cleared(self)
-	if self.round >= total_rounds(self) then
+	if self.round >= self.mode.total(self) then
 		finish_match(self, true)
 		return
 	end
@@ -440,7 +427,26 @@ local function on_round_cleared(self)
 	open_gate(self, false)
 end
 
--- Events -> FX / rewards ---------------------------------------------------------
+local function start_round(self, index)
+	self.round = index
+	if self.mode.start and self.mode.start(self, index) then
+		return
+	end
+	local list, title = self.mode.round(self, index)
+	if not list then
+		finish_match(self, true)
+		return
+	end
+	self.spawn_queue = list
+	self.spawn_timer = 1.0
+	self.phase = "fight"
+	self.set_round_title(title)
+	banner(self, title)
+	open_gate(self, true)
+	self.begin_gameplay(index == 1)
+end
+
+-- Events -> FX / rewards --------------------------------------------------------
 
 local function unit_pos(u, y)
 	return u.x, y or 1.2 * (u.scale or 1), u.z
@@ -454,88 +460,178 @@ local function handle_events(self)
 		if t == "hit" then
 			local tgt = ev.target
 			local x, y, z = unit_pos(tgt)
+			local dx, dz = tgt.hit_dx or 0, tgt.hit_dz or 0
 			if ev.kind ~= "dot" then
-				builder.flash(tgt.view)
-				burst(self, x, y, z, ev.blocked and "spark" or "blood", ev.blocked and 6 or 7, 3)
+				builder.flash(tgt.view, ev.blocked and palette.get("white") or nil)
+				fx.hit(self.fx, x, y, z, ev.blocked, dx, dz, ev.damage_type)
 			end
 			if ev.attacker and ev.attacker.is_player and ev.kind ~= "dot" then
-				self.hitstop = 0.05
-				shake(self, 0.08)
+				local combo = ev.attacker.combo or 1
+				local finisher = not ev.blocked and combo >= (ev.attacker.max_combo or 3)
+				self.hitstop = ev.blocked and 0.03
+					or (finisher and 0.13 or (combo == 3 and 0.085 or (combo == 2 and 0.06 or 0.04)))
+				if finisher then
+					self.slowmo = 0.13
+				end
+				if not ev.blocked then
+					self.combo_show = combo
+					self.combo_timer = 1.4
+				end
+				shake(self, ev.blocked and 0.05
+					or (finisher and 0.32 or (combo >= 3 and 0.17 or (combo == 2 and 0.11 or 0.07))))
+				camera.punch(self.cam, 0, finisher and -0.065 or -0.02, 0)
+				if finisher then
+					fx.shockwave(self.fx, x, 0.15, z, "sand_dark", 1.4, 26)
+					fx.dust(self.fx, x, z, 12, 1.2)
+					fx.sparks(self.fx, x, y, z, 14, { speed = 6 })
+					audio.play("slam", { gain = 1 })
+					camera.fov_punch(self.cam, 0.05)
+				elseif ev.blocked then
+					audio.play("block", { gain = 0.55, throttle = 0.03 })
+				else
+					audio.play(combo >= 2 and "swing_heavy" or "hit", { gain = 0.8 })
+				end
 				self.reward.damage = self.reward.damage + ev.dmg
 			elseif tgt.is_player and ev.kind ~= "dot" then
-				self.hitstop = 0.03
-				shake(self, 0.18)
+				self.hitstop = 0.035
+				self.damage_flash = 1
+				shake(self, 0.22)
+				camera.punch(self.cam, 0, -0.05, 0)
+				audio.play("hit", { gain = 0.7 })
+			else
+				audio.play("hit", { gain = 0.45, throttle = 0.05 })
 			end
 			local col = tgt.is_player and "hp_red" or (ev.kind == "dot" and "dot" or "white")
 			gs.add_floater(x, y + 0.9, z, tostring(math.floor(ev.dmg + 0.5)), col)
+		elseif t == "slash" then
+			local u = ev.unit
+			if u and u.alive then
+				fx.slash(self.fx, u, ev.combo or 1, ev.style)
+				if u.is_player then
+					local heavy = ev.style == "overhead"
+						or ((ev.combo or 1) >= 3 and ev.style ~= "thrust")
+					audio.play(heavy and "swing_heavy" or "swing", {
+						gain = heavy and 0.7 or 0.55,
+						speed = ev.style == "thrust" and 1.25 or (heavy and 0.85 or 1.1),
+					})
+				end
+			end
 		elseif t == "block" then
 			local x, y, z = unit_pos(ev.unit, 1.3)
-			burst(self, x, y, z, "spark", 10, 4.5, 0.07)
-			shake(self, 0.06)
+			fx.sparks(self.fx, x, y, z, ev.heavy and 16 or 10, { speed = ev.heavy and 6.5 or 5 })
+			if ev.heavy then
+				fx.dust(self.fx, ev.unit.x, ev.unit.z, 6, 0.6)
+				fx.shockwave(self.fx, x, 0.2, z, "spark", 0.6, 10)
+			end
+			audio.play("block", { gain = ev.heavy and 1 or 0.8 })
+			shake(self, ev.heavy and 0.15 or 0.07)
+			if ev.unit.is_player then
+				self.hitstop = math.max(self.hitstop, ev.heavy and 0.055 or 0.03)
+			end
 		elseif t == "parry" then
 			local x, y, z = unit_pos(ev.unit, 1.5)
-			burst(self, x, y, z, "spark", 16, 6, 0.08)
-			self.hitstop = 0.09
+			fx.sparks(self.fx, x, y, z, 18, { speed = 7 })
+			fx.shockwave(self.fx, x, 0.2, z, "spark", 0.9, 16)
+			self.hitstop = 0.1
+			shake(self, 0.26)
+			camera.fov_punch(self.cam, 0.04)
+			audio.play("parry", { gain = 1 })
 			gs.add_floater(x, y + 0.8, z, "ПАРИРОВАНИЕ!", "gold")
+		elseif t == "chamber" then
+			local x, y, z = unit_pos(ev.unit, 1.5)
+			fx.sparks(self.fx, x, y, z, 22, { speed = 8 })
+			fx.shockwave(self.fx, x, 0.2, z, "spark", 1.1, 18)
+			self.hitstop = 0.12
+			shake(self, 0.3)
+			camera.fov_punch(self.cam, 0.05)
+			audio.play("parry", { gain = 1, speed = 0.9 })
+			gs.add_floater(x, y + 0.8, z, "ПЕРЕХВАТ!", "gold")
+		elseif t == "kick" then
+			local u = ev.unit
+			local x, y, z = unit_pos(u, 1.0)
+			fx.kick(self.fx, u, ev.target)
+			audio.play("slam", { gain = ev.target and 0.55 or 0.3, speed = 1.5 })
+			if ev.target then
+				self.hitstop = math.max(self.hitstop, 0.06)
+				shake(self, 0.16)
+				gs.add_floater(ev.target.x, 1.6, ev.target.z, "ПИНОК", "gold")
+			end
+		elseif t == "feint" then
+			local u = ev.unit
+			fx.feint(self.fx, u)
+			if u.is_player then
+				audio.play("swing", { gain = 0.28, speed = 1.35 })
+			end
 		elseif t == "shock" then
 			local x, y, z = unit_pos(ev.unit)
-			burst(self, x, y, z, "shock", 12, 5, 0.07)
+			fx.sparks(self.fx, x, y, z, 12, { speed = 5, color = palette.get("shock") })
 			gs.add_floater(x, y + 1, z, "ШОК", "blue")
 		elseif t == "guard_break" then
-			local x, y, z = unit_pos(ev.unit)
+			local x, y, z = unit_pos(ev.unit, 1.35)
+			fx.guard_break(self.fx, x, y, z)
+			audio.play("slam", { gain = 0.6, speed = 1.25 })
 			gs.add_floater(x, y + 1, z, "Защита пробита", "gold")
+			shake(self, 0.22)
+			self.hitstop = math.max(self.hitstop, 0.045)
 		elseif t == "dodge" then
 			if ev.unit.is_player then
 				local x, y, z = unit_pos(ev.unit)
 				gs.add_floater(x, y + 1, z, "Уклон", "gray")
+				audio.play("dash", { gain = 0.5 })
 			end
 		elseif t == "death" then
 			local u = ev.unit
 			local x, y, z = unit_pos(u, 1)
-			burst(self, x, y, z, "blood", 12, 4)
-			burst(self, x, 0.6, z, "rust", 8, 3, 0.12)
+			fx.death(self.fx, x, y, z)
+			audio.play("death", { gain = 0.7 })
 			u.dead_time = 0
-			if u.team == 2 then
-				local r = self.reward
-				r.kills = r.kills + 1
-				local scrap = u.scrap or 0
-				if ev.finisher then
-					scrap = math.floor(scrap * 1.5)
-					gs.add_floater(x, y + 1.6, z, "ДОБИВАНИЕ!", "gold")
+			if u.team ~= self.player.team then
+				local credited = ev.killer == self.player or u.last_attacker == self.player
+				shake(self, u.boss and 0.45 or 0.12)
+				if u.boss then
+					fx.shockwave(self.fx, x, 0.2, z, "spark", 2.2, 32)
+					camera.fov_punch(self.cam, 0.08)
 				end
-				r.scrap = r.scrap + scrap
-				r.xp = r.xp + (u.xp or 0)
-				r.gears = r.gears + (u.gears or 0)
-				gs.add_floater(x, y + 1.1, z, "+" .. scrap .. " лома", "gold")
-				shake(self, u.boss and 0.4 or 0.12)
-				if u.boss and self.match.mode == "tournament" then
-					local trophy = grant_trophy(self)
-					if trophy then
-						r.trophy = trophy
-						banner(self, "Трофей: " .. trophy .. "!")
+				if credited then
+					local r = self.reward
+					r.kills = r.kills + 1
+					local scrap = u.scrap or 0
+					if ev.finisher then
+						scrap = math.floor(scrap * 1.5)
+						gs.add_floater(x, y + 1.6, z, "ДОБИВАНИЕ!", "gold")
+						fx.shockwave(self.fx, x, 0.15, z, "blood", 1.1, 18)
 					end
+					r.scrap = r.scrap + scrap
+					r.xp = r.xp + (u.xp or 0)
+					r.gears = r.gears + (u.gears or 0)
+					gs.add_floater(x, y + 1.1, z, "+" .. scrap .. " лома", "gold")
+					if u.boss and self.match.mode == "tournament" then
+						local trophy = grant_trophy(self)
+						if trophy then
+							r.trophy = trophy
+							banner(self, "Трофей: " .. trophy .. "!")
+						end
+					end
+					if self.mode.on_kill then self.mode.on_kill(self, u) end
 				end
 				if u == self.boss then
 					self.boss = nil
-				end
-				if self.challenge and self.challenge.kills then
-					self.challenge_kills = self.challenge_kills + 1
 				end
 			else
 				self.phase = "dead"
 				ads.gameplay_stop()
 				gs.hud.can_revive = not self.revived
 				gs.hud.window = "defeat"
+				shake(self, 0.5)
+				camera.fov_punch(self.cam, 0.12)
 				input.reset()
 			end
 		elseif t == "projectile_spawn" then
 			local obj = pool.acquire(self.dart_pool)
 			ev.p.obj = obj
 			if obj then
-				local w = ev.p.weapon
-				pool.set_tint(obj, ev.p.burn and color("fire") or color(w.visual.color))
-				local s = w.visual.scale
-				go.set_scale(vmath.vector3(s[1], s[2], s[3]), obj.id)
+				pool.set_tint(obj, ev.p.burn and color("fire") or color(ev.p.weapon.visual.color))
+				go.set_scale(1, obj.id)
 			end
 		elseif t == "projectile_free" then
 			if ev.p.obj then
@@ -543,7 +639,7 @@ local function handle_events(self)
 				ev.p.obj = nil
 			end
 		elseif t == "projectile_prop" or t == "projectile_ground" then
-			burst(self, ev.p.x, ev.p.y, ev.p.z, "sand_dark", 4, 2, 0.07)
+			fx.dust(self.fx, ev.p.x, ev.p.z, 4, 0.4)
 		end
 	end
 end
@@ -551,56 +647,25 @@ end
 -- Camera -------------------------------------------------------------------------
 
 local function update_camera(self, dt)
-	local p = self.player
-	local yaw, pitch = self.cam_yaw, self.cam_pitch
-	local target = vmath.vector3(p.x, 1.45, p.z)
-	-- over-the-shoulder offset
-	target.x = target.x + math.cos(yaw) * 0.45
-	target.z = target.z - math.sin(yaw) * 0.45
-	local cp = math.cos(pitch)
-	local back = vmath.vector3(math.sin(yaw) * cp, math.sin(pitch), math.cos(yaw) * cp)
-	local dist = CAM_DIST
-	local R = self.def.radius - 0.5
-	for _ = 1, 8 do
-		local pos = target + back * dist
-		if pos.x * pos.x + pos.z * pos.z <= R * R then break end
-		dist = dist * 0.85
-	end
-	-- smooth follow
-	self.cam_target = self.cam_target and vmath.lerp(math.min(1, dt * 12), self.cam_target, target) or target
-	local pos = self.cam_target + back * dist
-	if self.shake > 0 then
-		local s = self.shake
-		pos = pos + vmath.vector3((math.random() - 0.5) * s, (math.random() - 0.5) * s, (math.random() - 0.5) * s)
-		self.shake = math.max(0, self.shake - dt * 1.5)
-	end
-	local rot = vmath.quat_rotation_y(yaw) * vmath.quat_rotation_x(-pitch)
-	go.set_position(pos, "camera")
-	go.set_rotation(rot, "camera")
-
-	-- matrices for GUI projection (floating numbers, prompts)
+	camera.update(self.cam, self.player, self.def.radius, dt)
 	local w, h = window.get_size()
 	if w > 0 and h > 0 then
-		local forward = vmath.rotate(rot, vmath.vector3(0, 0, -1))
-		local view = vmath.matrix4_look_at(pos, pos + forward, UP)
-		local proj = vmath.matrix4_perspective(CAM_FOV, w / h, CAM_NEAR, CAM_FAR)
-		gs.hud.view_proj = proj * view
+		gs.hud.view_proj = camera.view_proj(self.cam, w, h)
 		gs.hud.win_w, gs.hud.win_h = w, h
 	end
-	self.cam_pos = pos
 end
 
--- Player control -------------------------------------------------------------------
+-- Player control -----------------------------------------------------------------
 
-local function soft_lock(self, p)
-	-- attacks snap to the closest enemy in front: forgiving for web/mobile players
-	local best, best_d = nil, 3.8
-	local fx, fz = combat.forward(p.want_face)
+local function soft_lock(self, p, max_dist)
+	max_dist = max_dist or 4.2
+	local best, best_d = nil, max_dist
+	local fx_, fz = combat.forward(p.want_face)
 	for _, u in ipairs(self.world.units) do
 		if u.alive and u.team ~= p.team then
 			local dx, dz = u.x - p.x, u.z - p.z
 			local d = math.sqrt(dx * dx + dz * dz)
-			if d < best_d and (d < 1.5 or (fx * dx + fz * dz) / d > -0.2) then
+			if d < best_d and (d < 1.2 or (fx_ * dx + fz * dz) / d > 0.05) then
 				best, best_d = u, d
 			end
 		end
@@ -609,6 +674,15 @@ local function soft_lock(self, p)
 		p.face = combat.face_to(best.x - p.x, best.z - p.z)
 		p.want_face = p.face
 	end
+end
+
+-- Click attacks face the camera (with a soft lock on the closest target in
+-- front) instead of the movement direction. This is the main convenience
+-- change compared with Warband's four-direction mouse input.
+local function aim_attack(self, p)
+	p.want_face = self.cam.yaw
+	p.face = self.cam.yaw
+	soft_lock(self, p, 4.2)
 end
 
 local function update_player_input(self, dt)
@@ -622,45 +696,56 @@ local function update_player_input(self, dt)
 		return
 	end
 
-	-- camera
 	if p.state == "aim" then
 		self.aim_pitch = math.max(-0.05, math.min(0.85, self.aim_pitch - look_dy * LOOK_SENS))
 	else
-		self.cam_pitch = math.max(0.12, math.min(0.85, self.cam_pitch - look_dy * LOOK_SENS))
+		self.cam.pitch = math.max(0.12, math.min(0.85, self.cam.pitch - look_dy * LOOK_SENS))
 	end
-	self.cam_yaw = self.cam_yaw - look_dx * LOOK_SENS
-	if input.keys.cam_left then self.cam_yaw = self.cam_yaw + 2.2 * dt end
-	if input.keys.cam_right then self.cam_yaw = self.cam_yaw - 2.2 * dt end
+	self.cam.yaw = self.cam.yaw - look_dx * LOOK_SENS
+	if input.keys.cam_left then self.cam.yaw = self.cam.yaw + 2.2 * dt end
+	if input.keys.cam_right then self.cam.yaw = self.cam.yaw - 2.2 * dt end
 
-	-- movement in camera space
 	local mx, my = input.get_move()
-	local yaw = self.cam_yaw
-	local fx, fz = -math.sin(yaw), -math.cos(yaw)
-	local rx, rz = math.cos(yaw), -math.sin(yaw)
-	p.move_x = rx * mx + fx * my
-	p.move_z = rz * mx + fz * my
+	local yaw = self.cam.yaw
+	local fwd_x, fwd_z = -math.sin(yaw), -math.cos(yaw)
+	local right_x, right_z = math.cos(yaw), -math.sin(yaw)
+	p.move_x = right_x * mx + fwd_x * my
+	p.move_z = right_z * mx + fwd_z * my
 
 	local s = p.state
-	if s == "aim" or s == "block" or s == "parry" then
+	-- Camera-relative locomotion: W runs forward, S backpedals, A/D strafe.
+	-- The character keeps facing the camera direction unless an attack or
+	-- stagger has locked the previous facing.
+	local locked = s == "attack" or s == "kick" or s == "recover"
+		or s == "stagger" or s == "dash" or s == "throw" or s == "charge"
+	if s == "aim" or s == "block" or s == "parry" or not locked then
 		p.want_face = yaw
-	elseif mx * mx + my * my > 0.01 then
-		p.want_face = combat.face_to(p.move_x, p.move_z)
 	end
 
 	if edges.dash then
-		combat.start_dash(p, p.move_x, p.move_z)
-	end
-	if edges.attack then
-		local was = p.state
-		if combat.start_attack(p) or was == "attack" then
-			if p.state == "attack" and p.t < 0.05 then
-				soft_lock(self, p)
-			end
+		if combat.start_dash(p, p.move_x, p.move_z) then
+			audio.play("dash", { gain = 0.6 })
+			camera.fov_punch(self.cam, 0.03)
+			fx.dust(self.fx, p.x, p.z, 4, 0.5)
 		end
 	end
-	combat.set_block(p, edges.block, input.block_held)
+	combat.set_guard(p, edges.block, input.block_held)
 
-	-- secondary: hold to aim, release to throw
+	if edges.attack and p.state ~= "attack" then
+		aim_attack(self, p)
+	end
+	if edges.attack then
+		combat.start_attack(p)
+	end
+	if edges.kick then
+		if p.state ~= "attack" then
+			aim_attack(self, p)
+		end
+		if combat.start_kick(p) then
+			audio.play("swing", { gain = 0.35, speed = 1.3 })
+		end
+	end
+
 	if input.throw_held and p.state ~= "aim" and not self.throw_latched then
 		if combat.start_aim(p) then
 			self.aim_pitch = p.secondary.kind == "ranged" and 0.04 or 0.2
@@ -678,7 +763,6 @@ local function update_player_input(self, dt)
 		self.throw_latched = false
 	end
 
-	-- pickup
 	if p.secondary and p.secondary.kind == "throw" then
 		local cnt = combat.pickup(self.world, p, edges.pickup and combat.PICKUP_RADIUS or combat.AUTO_PICKUP_RADIUS)
 		if cnt > 0 then
@@ -712,7 +796,7 @@ local function update_aim_arc(self)
 	end
 end
 
--- Views ------------------------------------------------------------------------------
+-- Views --------------------------------------------------------------------------
 
 local function rotation_from_velocity(vx, vy, vz)
 	local h = math.sqrt(vx * vx + vz * vz)
@@ -722,6 +806,7 @@ end
 local function sync_views(self, dt, real_dt)
 	self.frame = self.frame + 1
 	local p = self.player
+	local anim_near = quality.anim_near
 	for _, u in ipairs(self.world.units) do
 		local view = u.view
 		local y = 0
@@ -733,8 +818,7 @@ local function sync_views(self, dt, real_dt)
 		end
 		go.set_position(vmath.vector3(u.x, y, u.z), view.root)
 		local dx, dz = u.x - p.x, u.z - p.z
-		local near = dx * dx + dz * dz < ANIM_NEAR * ANIM_NEAR
-		-- animation throttling: far crowd animates at half rate
+		local near = dx * dx + dz * dz < anim_near * anim_near
 		if near or u.is_player then
 			builder.animate(view, u, dt, real_dt)
 			u.anim_acc = 0
@@ -756,8 +840,8 @@ local function sync_views(self, dt, real_dt)
 				go.set_rotation(pr.rot, obj.id)
 			elseif pr.state == "loot" and not pr.landed_rot then
 				pr.landed_rot = true
-				local yaw = pr.rot and 0 or math.random() * 3
-				go.set_rotation(vmath.quat_rotation_y(yaw) * (pr.rot or vmath.quat()) * vmath.quat_rotation_x(-0.6), obj.id)
+				local yaw = math.random() * 3
+				go.set_rotation(vmath.quat_rotation_y(yaw) * vmath.quat_rotation_x(-0.6), obj.id)
 			end
 		end
 	end
@@ -774,7 +858,31 @@ local function cleanup_dead(self)
 	end
 end
 
--- HUD sync ---------------------------------------------------------------------------
+-- HUD sync -----------------------------------------------------------------------
+
+local function alive_hostiles(self)
+	return combat.alive_hostiles(self.world, self.player.team)
+end
+
+local function update_feedback(self, dt)
+	if self.combo_timer > 0 then self.combo_timer = math.max(0, self.combo_timer - dt) end
+	self.damage_flash = math.max(0, self.damage_flash - dt * 3.2)
+	gs.hud.combo = self.combo_show
+	gs.hud.combo_t = self.combo_timer
+	gs.hud.damage_flash = self.damage_flash
+
+	-- Small footfall puffs sell the weight of the slower, grounded movement.
+	local p = self.player
+	if p.alive and p.cur_speed > 1.6 and (p.state == "idle" or p.state == "recover") then
+		self.foot_t = (self.foot_t or 0) + dt
+		if self.foot_t > 0.26 then
+			self.foot_t = 0
+			fx.dust(self.fx, p.x, p.z, 2, 0.28)
+		end
+	else
+		self.foot_t = 0
+	end
+end
 
 local function update_hud(self)
 	local p = self.player
@@ -790,10 +898,15 @@ local function update_hud(self)
 	hud.melee_enabled = p.melee_enabled ~= false
 	hud.throw_enabled = p.throw_enabled ~= false and p.secondary ~= nil
 	hud.has_shield = p.shield ~= nil
+	hud.guarding = p.state == "block"
+	hud.guard_broken = p.guard_broken == true
+	hud.guard_style = p.guard_style or "weapon"
 
-	local enemies = combat.alive_count(self.world, 2) + #(self.spawn_queue or {})
+	local enemies = alive_hostiles(self) + #(self.spawn_queue or {})
 	hud.enemies_left = enemies
-	if self.challenge then
+	if self.ffa then
+		hud.objective = "Побоище • врагов: " .. enemies .. " • нокауты: " .. (self.reward.kills or 0)
+	elseif self.challenge then
 		if self.challenge.kills then
 			hud.objective = "Убито: " .. self.challenge_kills .. "/" .. self.challenge.kills
 		elseif self.challenge.survive then
@@ -819,21 +932,22 @@ local function update_hud(self)
 	end
 end
 
--- Tutorial hints (first launch only) -------------------------------------------------
+-- Tutorial hints (first launch only) ---------------------------------------------
 
 local HINTS_DESKTOP = {
 	"WASD — движение, мышь — камера (клик захватывает курсор)",
-	"ЛКМ — удар. Нажми дважды — комбо",
-	"ПКМ — парирование (со щитом — блок)",
-	"Пробел — рывок сквозь атаку",
+	"ЛКМ — удар. Кликай в ритме: срез, обратный срез, укол, тяжёлый замах",
+	"ПКМ — держи защиту. Нажми прямо перед ударом — парирование. ПКМ в замахе — финт",
+	"Q — пинок: пробивает защиту. Пробел — рывок",
 	"Shift/F — зажми, прицелься, отпусти — бросок. E — подобрать дротик",
+	"ЛКМ в момент чужого замаха — перехват: враг откроется",
 }
 local HINTS_MOBILE = {
 	"Левый джойстик — движение, свайп справа — камера",
-	"Кнопка с мечом — удар. Дважды — комбо",
-	"Щит — парирование / блок",
-	"Рывок — уклон сквозь атаку",
-	"Дротик — зажми и отпусти. Верни палец в центр — отмена",
+	"УДАР — серия из четырёх. Держи ЩИТ, нажми перед ударом — парирование",
+	"ПИНОК пробивает защиту, РЫВОК — уклон",
+	"ДРОТИК — зажми и отпусти. Верни палец в центр — отмена",
+	"УДАР в чужой замах — перехват. Не держи блок вечно",
 }
 
 local function update_hints(self, dt)
@@ -847,7 +961,7 @@ local function update_hints(self, dt)
 	gs.hud.hint = hints[i]
 end
 
--- Requests from GUI -------------------------------------------------------------------
+-- Requests from GUI ---------------------------------------------------------------
 
 local function revive(self)
 	local p = self.player
@@ -855,13 +969,14 @@ local function revive(self)
 	p.alive = true
 	p.hp = p.max_hp
 	p.stamina = p.max_stamina
+	p.guard_broken = false
 	combat.set_state(p, "idle")
 	gs.hud.window = nil
 	gs.hud.can_revive = false
 	self.phase = "fight"
 	ads.gameplay_start()
 	for _, u in ipairs(self.world.units) do
-		if u.alive and u.team == 2 then
+		if u.alive and u.team ~= p.team then
 			local dx, dz = u.x - p.x, u.z - p.z
 			local d = math.max(0.1, math.sqrt(dx * dx + dz * dz))
 			if d < 6 then
@@ -870,7 +985,8 @@ local function revive(self)
 			combat.stagger(u, 1.2)
 		end
 	end
-	burst(self, p.x, 1, p.z, "spark", 20, 6)
+	fx.sparks(self.fx, p.x, 1, p.z, 20, { speed = 6 })
+	fx.shockwave(self.fx, p.x, 0.15, p.z, "spark", 1.4, 22)
 	banner(self, "Второе дыхание!")
 end
 
@@ -920,6 +1036,9 @@ local function handle_requests(self)
 						profile.save()
 						res.lines[2] = "Металлолом: +" .. (res.scrap * 2) .. " (x2)"
 						res.changed = true
+					else
+						res.can_double = true
+						res.changed = true
 					end
 				end)
 			end
@@ -929,38 +1048,75 @@ local function handle_requests(self)
 	end
 end
 
--- Lifecycle ------------------------------------------------------------------------------
+-- Lifecycle -----------------------------------------------------------------------
 
 function init(self)
 	math.randomseed(os.time())
+	quality.detect()
 	gs.reset_hud()
 	input.reset()
+	audio.reset()
 	self.match = gs.next_match or { mode = "tournament", arena = 1 }
 	self.def = arenas_db.arenas[self.match.arena] or arenas_db.arenas[1]
+	self.mode = modes.get(self.match.mode)
+	self.ffa = self.match.mode == "arena"
 	self.challenge = self.match.mode == "challenge" and arenas_db.challenges[self.match.challenge] or nil
 	self.challenge_kills = 0
 	self.challenge_time = 0
+	self.challenge_keep = 3
 	self.reward = { scrap = 0, xp = 0, gears = 0, kills = 0, damage = 0 }
 	self.hitstop = 0
-	self.shake = 0
+	self.slowmo = 0
+	self.combo_show = 0
+	self.combo_timer = 0
+	self.damage_flash = 0
 	self.frame = 0
 	self.hint_t = 0
 	self.paused = false
 	self.revived = false
-	self.cam_yaw = 0
-	self.cam_pitch = 0.32
 	self.aim_pitch = 0.28
+	self.cam = camera.new("camera", CAM_FOV)
+	self.cam.yaw = 0
+	self.cam.pitch = 0.32
+
+	-- hook surface for data/modes.lua
+	self.banner = function(text) banner(self, text) end
+	self.open_gate = function(open) open_gate(self, open) end
+	self.set_round_title = function(text) gs.hud.round_title = text end
+	self.begin_gameplay = function(first)
+		ads.gameplay_start()
+		if first then ads.measure("match", self.match.mode, "start") end
+	end
+	self.finish = function(victory) finish_match(self, victory) end
+	self.spawn = function(kind) spawn_enemy(self, kind) end
+	self.alive_enemies = function() return alive_hostiles(self) end
+	self.on_series_win = function(ctx) profile.data.series_won = profile.data.series_won + 1 end
+	self.arena_alive = function() return alive_hostiles(self) end
+	self.spawn_arena = function(index)
+		local pool = { "runner", "raider", "raider", "mutant", "thrower" }
+		if self.def.tier >= 2 then
+			pool[#pool + 1] = "raider"
+			pool[#pool + 1] = "mutant"
+		end
+		local kind = pool[math.random(#pool)]
+		local team = 2 + ((index - 1) % 4)
+		return spawn_enemy(self, kind, {
+			team = team, ring = true, arena = true,
+			hp_mult = 0.82, damage_mult = 0.82, min_player_dist = 5,
+		})
+	end
 
 	build_environment(self)
 	self.world = combat.new_world(self.def.radius, self.props)
+	self.world.ffa = self.ffa
 	create_pools(self)
 	make_player(self)
-	apply_challenge_rules(self)
+	if self.mode.rules then self.mode.rules(self) end
+	combat.refresh_guard(self.player)
 
 	self.phase = "intro"
 	self.intro_timer = self.match.first and 1.2 or 0.8
 	gs.hud.round_title = self.def.title
-	ads.gameplay_start()
 end
 
 function final(self)
@@ -972,25 +1128,7 @@ function final(self)
 end
 
 local function update_spawns(self, dt)
-	if self.challenge then
-		local ch = self.challenge
-		if ch.survive then
-			self.challenge_time = self.challenge_time + dt
-			if self.challenge_time >= ch.survive then
-				finish_match(self, true)
-				return
-			end
-		end
-		if ch.kills and self.challenge_kills >= ch.kills then
-			finish_match(self, true)
-			return
-		end
-		self.spawn_timer = (self.spawn_timer or 1) - dt
-		local keep = ch.survive and 3 or 3
-		if self.spawn_timer <= 0 and combat.alive_count(self.world, 2) < keep then
-			spawn_enemy(self, ch.enemy)
-			self.spawn_timer = 1.2
-		end
+	if self.mode.update and self.mode.update(self, dt) then
 		return
 	end
 	if #self.spawn_queue > 0 then
@@ -1002,7 +1140,7 @@ local function update_spawns(self, dt)
 				timer.delay(1.5, false, function() open_gate(self, false) end)
 			end
 		end
-	elseif combat.alive_count(self.world, 2) == 0 then
+	elseif alive_hostiles(self) == 0 then
 		on_round_cleared(self)
 	end
 end
@@ -1032,11 +1170,14 @@ function update(self, dt)
 
 	update_player_input(self, dt)
 
-	-- hit stop: freeze the simulation for a few frames, camera keeps going
 	local sim_dt = dt
 	if self.hitstop > 0 then
 		self.hitstop = self.hitstop - dt
 		sim_dt = 0
+	end
+	if self.slowmo > 0 then
+		self.slowmo = self.slowmo - dt
+		sim_dt = sim_dt * 0.45
 	end
 	if sim_dt > 0 and self.phase ~= "results" then
 		ai.update(self.world, self.player, sim_dt)
@@ -1045,9 +1186,10 @@ function update(self, dt)
 	handle_events(self)
 	sync_views(self, sim_dt, dt)
 	update_aim_arc(self)
-	update_fx(self, dt)
+	fx.update(self.fx, dt)
 	cleanup_dead(self)
 	update_camera(self, dt)
+	update_feedback(self, dt)
 	update_hud(self)
 	update_hints(self, dt)
 end

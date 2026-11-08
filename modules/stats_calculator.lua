@@ -1,4 +1,8 @@
 -- Combat math from the design doc. Pure functions, no engine calls.
+--
+-- Warband-inspired armour model: the same armour value protects differently
+-- against cut / pierce / blunt attacks.  `speed_mult` and `sweet_mult` are the
+-- close-combat timing/spacing rewards calculated in modules/combat_system.lua.
 local M = {}
 
 M.BASE_HP = 100
@@ -7,27 +11,42 @@ M.BASE_AGI = 10
 M.POINTS_PER_LEVEL = 10
 M.ARMOR_CAP = 0.75
 
+-- How much of the armour percentage applies to each damage type.
+-- Cut is stopped by armour, pierce slips through, blunt transfers the impact.
+M.ARMOR_VS_TYPE = {
+	cut = 1.0,
+	pierce = 0.72,
+	blunt = 0.55,
+}
+
 local function clamp_armor(armor_percent)
 	return math.min(math.max(armor_percent or 0, 0.0), M.ARMOR_CAP)
+end
+
+local function armor_effect(damage_type)
+	return M.ARMOR_VS_TYPE[damage_type or "cut"] or 1.0
 end
 
 local function variance()
 	return 0.9 + (math.random() * 0.2)
 end
 
-function M.calculate_melee_damage(base_weapon_dmg, str, agi, armor_percent)
+function M.calculate_melee_damage(base_weapon_dmg, str, agi, armor_percent, damage_type, speed_mult, sweet_mult)
 	local raw_dmg = base_weapon_dmg * (1 + str / 100) * (1 + agi / 150)
-	return raw_dmg * variance() * (1 - clamp_armor(armor_percent))
+	local armor = clamp_armor(armor_percent) * armor_effect(damage_type)
+	return raw_dmg * variance() * (1 - armor) * (speed_mult or 1) * (sweet_mult or 1)
 end
 
-function M.calculate_ranged_damage(base_weapon_dmg, str, agi, armor_percent)
+function M.calculate_ranged_damage(base_weapon_dmg, str, agi, armor_percent, damage_type)
 	local raw_dmg = base_weapon_dmg * (1 + str / 150) * (1 + agi / 100)
-	return raw_dmg * variance() * (1 - clamp_armor(armor_percent))
+	local armor = clamp_armor(armor_percent) * armor_effect(damage_type or "pierce")
+	return raw_dmg * variance() * (1 - armor)
 end
 
--- Flat damage (enemies, statuses): only variance and armor.
-function M.calculate_flat_damage(dmg, armor_percent)
-	return dmg * variance() * (1 - clamp_armor(armor_percent))
+-- Flat damage (enemies, statuses): only variance, type and armor.
+function M.calculate_flat_damage(dmg, armor_percent, damage_type, speed_mult, sweet_mult)
+	local armor = clamp_armor(armor_percent) * armor_effect(damage_type)
+	return dmg * variance() * (1 - armor) * (speed_mult or 1) * (sweet_mult or 1)
 end
 
 function M.get_move_speed(base_speed, agi)

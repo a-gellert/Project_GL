@@ -1,0 +1,9 @@
+mesh: "/assets/models/generated/back_quiver.glb"
+name: "{{NAME}}"
+materials {
+  name: "default"
+  material: "/assets/materials/palette.material"
+}
+skeleton: ""
+animations: ""
+default_animation: ""
