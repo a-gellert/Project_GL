@@ -5,6 +5,7 @@ local druid = require("druid.druid")
 local ui = require("gui.ui_kit")
 local gs = require("modules.game_state")
 local input = require("modules.input_adapter")
+local i18n = require("modules.i18n")
 
 local FLOATER_COUNT = 24
 local FLOATER_TIME = 0.9
@@ -69,7 +70,7 @@ local function create_hud(self)
 	gui.set_enabled(self.combo_text, false)
 	self.hint = ui.multiline(nil, 960, 215, "", 0.7, ui.colors.text, 1500, 100)
 
-	self.prompt = ui.text(nil, 960, 360, "E — подобрать", 0.7, ui.colors.gold, 800, 50)
+	self.prompt = ui.text(nil, 960, 360, i18n.t("btn_pickup_key"), 0.7, ui.colors.gold, 800, 50)
 	gui.set_enabled(self.prompt, false)
 	self.charge_bar = ui.bar(self.druid, nil, 860, 300, 200, 14, ui.colors.stamina)
 	gui.set_enabled(self.charge_bar.bg, false)
@@ -102,12 +103,12 @@ local function create_mobile_controls(self)
 	self.stick_knob = ui.circle(ui.box(self.stick_base, 0, 0, 110, 110, vmath.vector4(1, 1, 1, 0.45)))
 
 	self.touch_buttons = {
-		attack = make_touch_button(br, -230, 230, 230, "УДАР", vmath.vector4(0.75, 0.3, 0.2, 0.75)),
-		block = make_touch_button(br, -480, 150, 160, "ЩИТ", vmath.vector4(0.3, 0.45, 0.7, 0.7)),
-		throw = make_touch_button(br, -450, 390, 160, "ДРОТИК", vmath.vector4(0.7, 0.55, 0.2, 0.7)),
-		dash = make_touch_button(br, -230, 480, 140, "РЫВОК", vmath.vector4(0.4, 0.4, 0.4, 0.7)),
-		kick = make_touch_button(br, -680, 470, 140, "ПИНОК", vmath.vector4(0.6, 0.4, 0.25, 0.75)),
-		pickup = make_touch_button(br, -680, 300, 140, "ВЗЯТЬ", vmath.vector4(0.3, 0.6, 0.3, 0.8)),
+		attack = make_touch_button(br, -230, 230, 230, i18n.t("btn_strike"), vmath.vector4(0.75, 0.3, 0.2, 0.75)),
+		block = make_touch_button(br, -480, 150, 160, i18n.t("btn_shield"), vmath.vector4(0.3, 0.45, 0.7, 0.7)),
+		throw = make_touch_button(br, -450, 390, 160, i18n.t("btn_dart"), vmath.vector4(0.7, 0.55, 0.2, 0.7)),
+		dash = make_touch_button(br, -230, 480, 140, i18n.t("btn_dash"), vmath.vector4(0.4, 0.4, 0.4, 0.7)),
+		kick = make_touch_button(br, -680, 470, 140, i18n.t("btn_kick"), vmath.vector4(0.6, 0.4, 0.25, 0.75)),
+		pickup = make_touch_button(br, -680, 300, 140, i18n.t("btn_take"), vmath.vector4(0.3, 0.6, 0.3, 0.8)),
 	}
 	self.touches = {}
 end
@@ -121,7 +122,7 @@ local function set_mobile(self, on)
 	for _, n in ipairs(self.mobile_roots or {}) do
 		gui.set_enabled(n, on)
 	end
-	gui.set_text(self.prompt, on and "" or "E — подобрать")
+	gui.set_text(self.prompt, on and "" or i18n.t("btn_pickup_key"))
 end
 
 local function screen_scale()
@@ -229,23 +230,23 @@ local function open_window(self, kind)
 	if not kind then return end
 	if window.set_mouse_lock then window.set_mouse_lock(false) end
 	if kind == "pause" then
-		local m = ui.modal(self.druid, 680, 420, "Пауза")
-		ui.modal_button(self.druid, m, nil, 0, 80, 500, 90, "Продолжить", ui.colors.button_green, function()
+		local m = ui.modal(self.druid, 680, 420, i18n.t("btn_pause"))
+		ui.modal_button(self.druid, m, nil, 0, 80, 500, 90, i18n.t("btn_continue"), ui.colors.button_green, function()
 			gs.push_request("resume")
 		end)
-		ui.modal_button(self.druid, m, nil, 0, -60, 500, 90, "Сдаться (в лагерь)", ui.colors.button_red, function()
+		ui.modal_button(self.druid, m, nil, 0, -60, 500, 90, i18n.t("btn_surrender"), ui.colors.button_red, function()
 			gs.push_request("surrender")
 		end)
 		self.modal = m
 	elseif kind == "defeat" then
-		local m = ui.modal(self.druid, 700, 460, "Ты пал на арене")
-		ui.multiline(m.panel, 0, 90, "Толпа требует продолжения!", 0.7, ui.colors.text, 600, 80)
+		local m = ui.modal(self.druid, 700, 460, i18n.t("msg_you_fell"))
+		ui.multiline(m.panel, 0, 90, i18n.t("msg_crowd_more"), 0.7, ui.colors.text, 600, 80)
 		if gs.hud.can_revive then
-			ui.modal_button(self.druid, m, nil, 0, -20, 520, 100, "Воскреснуть (реклама)", ui.colors.button_green, function()
+			ui.modal_button(self.druid, m, nil, 0, -20, 520, 100, i18n.t("btn_revive"), ui.colors.button_green, function()
 				gs.push_request("revive")
 			end)
 		end
-		ui.modal_button(self.druid, m, nil, 0, -150, 520, 90, "Забрать награду", ui.colors.button_gray, function()
+		ui.modal_button(self.druid, m, nil, 0, -150, 520, 90, i18n.t("btn_claim_reward"), ui.colors.button_gray, function()
 			gs.push_request("give_up")
 		end)
 		self.modal = m
@@ -260,12 +261,12 @@ local function open_window(self, kind)
 		end
 		local y = -h / 2 + 170
 		if res.can_double then
-			self.double_button = ui.modal_button(self.druid, m, nil, 0, y, 560, 90, "x2 металлолом (реклама)", ui.colors.button_green, function()
+			self.double_button = ui.modal_button(self.druid, m, nil, 0, y, 560, 90, i18n.t("msg_double_scrap"), ui.colors.button_green, function()
 				gs.push_request("double")
 				ui.set_button_enabled(self.double_button, false)
 			end)
 		end
-		ui.modal_button(self.druid, m, nil, 0, -h / 2 + 70, 560, 90, "В лагерь", ui.colors.button, function()
+		ui.modal_button(self.druid, m, nil, 0, -h / 2 + 70, 560, 90, i18n.t("btn_camp"), ui.colors.button, function()
 			gs.push_request("to_camp")
 		end)
 		self.modal = m
@@ -352,17 +353,17 @@ function update(self, dt)
 	self.hp_text:set_text(math.ceil(hud.hp) .. " / " .. math.floor(hud.hp_max))
 	self.st_bar.progress:set_to(hud.stamina_max > 0 and hud.stamina / hud.stamina_max or 0)
 	if hud.guard_broken then
-		self.guard_text:set_text("ЗАЩИТА ПРОБИТА")
+		self.guard_text:set_text(i18n.t("msg_guard_broken"))
 		gui.set_color(self.guard_text.node, ui.colors.hp)
 	elseif hud.guarding then
-		self.guard_text:set_text(hud.guard_style == "shield" and "БЛОК: ЩИТ" or "БЛОК: ОРУЖИЕ")
+		self.guard_text:set_text(hud.guard_style == "shield" and i18n.t("btn_block_shield") or i18n.t("btn_block_weapon"))
 		gui.set_color(self.guard_text.node, ui.colors.text)
 	else
 		self.guard_text:set_text("")
 	end
 	if hud.secondary_title ~= "" then
 		local s = hud.secondary_title .. ": " .. hud.ammo .. "/" .. hud.ammo_max
-		if hud.reload > 0 then s = hud.secondary_title .. ": перезарядка..." end
+		if hud.reload > 0 then s = hud.secondary_title .. i18n.t("msg_reloading") end
 		self.ammo_text:set_text(s)
 	end
 	self.round_text:set_text(hud.round_title or "")

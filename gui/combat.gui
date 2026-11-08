@@ -1,7 +1,7 @@
 script: "/gui/combat.gui_script"
 fonts {
   name: "bold"
-  font: "/druid/fonts/druid_text_bold.font"
+  font: "/assets/fonts/game_font.font"
 }
 textures {
   name: "druid"

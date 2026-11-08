@@ -9,6 +9,7 @@ local stats = require("modules.stats_calculator")
 local profile = require("modules.profile")
 local gs = require("modules.game_state")
 local input = require("modules.input_adapter")
+local i18n = require("modules.i18n")
 local palette = require("modules.palette")
 local ads = require("modules.ads")
 local quality = require("modules.quality")
@@ -400,11 +401,11 @@ local function finish_match(self, victory)
 		lines[#lines + 1] = "НОВЫЙ УРОВЕНЬ! +" .. (levels * stats.POINTS_PER_LEVEL) .. " очков у Тренера"
 	end
 	if r.trophy then
-		lines[#lines + 1] = "Трофей: " .. r.trophy
+		lines[#lines + 1] = i18n.t("trophy", r.trophy)
 	end
 	gs.hud.result = {
 		victory = victory,
-		title = victory and "ПОБЕДА" or "ПОРАЖЕНИЕ",
+		title = victory and i18n.t("msg_victory") or i18n.t("msg_defeat"),
 		lines = lines,
 		scrap = r.scrap,
 		can_double = r.scrap > 0,
@@ -423,7 +424,7 @@ local function on_round_cleared(self)
 	self.clear_timer = 2.6
 	heal_player(self, 0.3)
 	collect_all_loot(self)
-	banner(self, "Раунд пройден!")
+	banner(self, i18n.t("msg_round_passed"))
 	open_gate(self, false)
 end
 
@@ -536,7 +537,7 @@ local function handle_events(self)
 			shake(self, 0.26)
 			camera.fov_punch(self.cam, 0.04)
 			audio.play("parry", { gain = 1 })
-			gs.add_floater(x, y + 0.8, z, "ПАРИРОВАНИЕ!", "gold")
+			gs.add_floater(x, y + 0.8, z, i18n.t("msg_parry"), "gold")
 		elseif t == "chamber" then
 			local x, y, z = unit_pos(ev.unit, 1.5)
 			fx.sparks(self.fx, x, y, z, 22, { speed = 8 })
@@ -545,7 +546,7 @@ local function handle_events(self)
 			shake(self, 0.3)
 			camera.fov_punch(self.cam, 0.05)
 			audio.play("parry", { gain = 1, speed = 0.9 })
-			gs.add_floater(x, y + 0.8, z, "ПЕРЕХВАТ!", "gold")
+			gs.add_floater(x, y + 0.8, z, i18n.t("msg_counter"), "gold")
 		elseif t == "kick" then
 			local u = ev.unit
 			local x, y, z = unit_pos(u, 1.0)
@@ -987,7 +988,7 @@ local function revive(self)
 	end
 	fx.sparks(self.fx, p.x, 1, p.z, 20, { speed = 6 })
 	fx.shockwave(self.fx, p.x, 0.15, p.z, "spark", 1.4, 22)
-	banner(self, "Второе дыхание!")
+	banner(self, i18n.t("msg_second_wind"))
 end
 
 local function go_to_camp()

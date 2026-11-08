@@ -10,34 +10,25 @@ local weapons_db = require("data.weapons_db")
 local armor_db = require("data.armor_db")
 local arenas_db = require("data.arenas_db")
 local input = require("modules.input_adapter")
+local i18n = require("modules.i18n")
 local H_TOUCH = hash("touch")
 local H_BLOCK = hash("block")
 local H_PICKUP = hash("pickup")
 local H_INTERACT = hash("interact")
 local H_ENTER = hash("key_enter")
 
-local INTERACT_INFO = {
-	blacksmith = {
-		title = "КУЗНЕЦ ВУЛКАН",
-		desc = "Улучшение оружия и верстак",
-		color = vmath.vector4(0.55, 0.32, 0.16, 0.95),
-	},
-	trainer = {
-		title = "ТРЕНЕР КАССИЙ",
-		desc = "Характеристики и спарринг",
-		color = vmath.vector4(0.22, 0.38, 0.58, 0.95),
-	},
-	merchant = {
-		title = "ТОРГОВЕЦ ШАЙТАН",
-		desc = "Покупка оружия, щитов и брони",
-		color = vmath.vector4(0.65, 0.48, 0.18, 0.95),
-	},
-	gate = {
-		title = "ВЫЙТИ НА АРЕНУ",
-		desc = "Турнир, выживание, испытания",
-		color = vmath.vector4(0.72, 0.22, 0.18, 0.95),
-	},
-}
+local function get_interact_info(id)
+	if id == "blacksmith" then
+		return { title = i18n.t("npc_blacksmith"), desc = i18n.t("npc_blacksmith_desc"), color = vmath.vector4(0.55, 0.32, 0.16, 0.95) }
+	elseif id == "trainer" then
+		return { title = i18n.t("npc_trainer"), desc = i18n.t("npc_trainer_desc"), color = vmath.vector4(0.22, 0.38, 0.58, 0.95) }
+	elseif id == "merchant" then
+		return { title = i18n.t("npc_merchant"), desc = i18n.t("npc_merchant_desc"), color = vmath.vector4(0.65, 0.48, 0.18, 0.95) }
+	elseif id == "gate" then
+		return { title = i18n.t("gate_title"), desc = i18n.t("gate_desc"), color = vmath.vector4(0.72, 0.22, 0.18, 0.95) }
+	end
+	return nil
+end
 
 local POPUP_W, POPUP_H = 1240, 820
 local ROW_H = 96
@@ -65,8 +56,8 @@ local function pay(scrap, gears)
 end
 
 local function price_label(scrap, gears)
-	local s = scrap .. " лома"
-	if gears and gears > 0 then s = s .. " + " .. gears .. " шест." end
+	local s = scrap .. " " .. i18n.t("scrap_currency")
+	if gears and gears > 0 then s = s .. " + " .. gears .. " " .. i18n.t("gears_currency") end
 	return s
 end
 
@@ -130,11 +121,11 @@ end
 local function build_trainer(self, m)
 	local d = profile.data
 	local st = profile.stats()
-	ui.text(m.panel, 0, POPUP_H / 2 - 105, "Свободные очки: " .. d.stat_points .. "  (10 за уровень)", 0.6, ui.colors.text, 900, 40)
+	ui.text(m.panel, 0, POPUP_H / 2 - 105, i18n.t("free_points", d.stat_points), 0.6, ui.colors.text, 900, 40)
 	local rows = {
-		{ id = "hp", title = "Живучесть (HP): " .. st.hp, desc = "+1 к здоровью за очко" },
-		{ id = "str", title = "Сила (STR): " .. st.str, desc = string.format("Урон ближнего боя x%.2f", (1 + st.str / 100) * (1 + st.agi / 150)) },
-		{ id = "agi", title = "Ловкость (AGI): " .. st.agi, desc = string.format("Скорость +%d%%, замах x%.2f, выносливость %d",
+		{ id = "hp", title = i18n.t("stat_hp_title", st.hp), desc = i18n.t("stat_hp_desc") },
+		{ id = "str", title = i18n.t("stat_str_title", st.str), desc = i18n.t("stat_str_desc", (1 + st.str / 100) * (1 + st.agi / 150)) },
+		{ id = "agi", title = i18n.t("stat_agi_title", st.agi), desc = i18n.t("stat_agi_desc",
 			math.floor((stats.get_move_speed(1, st.agi) - 1) * 100 + 0.5), stats.get_attack_rate(st.agi), stats.get_max_stamina(st.agi)) },
 	}
 	for i, r in ipairs(rows) do
@@ -146,12 +137,12 @@ local function build_trainer(self, m)
 			save_and_refresh(self)
 		end, ui.colors.button_green)
 	end
-	add_row(self, m, 4.5, "Тренировочный спарринг 1 на 1", "Бой с рейдером без риска. Опыт за победу.", "В ринг", true, function()
+	add_row(self, m, 4.5, i18n.t("sparring_title"), i18n.t("sparring_desc"), i18n.t("btn_into_ring"), true, function()
 		start_match(self, { mode = "sparring", arena = 1 })
 	end, ui.colors.button_blue)
-	local melee = weapons_db.get(d.melee)
-	ui.text(m.panel, 0, -POPUP_H / 2 + 60, string.format("Уровень %d  •  Оружие: %s  •  Броня: %s",
-		d.level, melee.title, armor_db.get(d.armor).title), 0.55, ui.colors.text_dim, 1100, 40)
+	local melee_name = i18n.weapon_title(d.melee)
+	local armor_name = i18n.armor_title(d.armor)
+	ui.text(m.panel, 0, -POPUP_H / 2 + 60, i18n.t("player_summary", d.level, melee_name, armor_name), 0.55, ui.colors.text_dim, 1100, 40)
 end
 
 local function build_blacksmith(self, m)
@@ -159,14 +150,16 @@ local function build_blacksmith(self, m)
 	local idx = 1
 	for _, wid in ipairs({ d.melee, d.secondary }) do
 		local w = weapons_db.get(wid)
+		local title = i18n.weapon_title(wid)
 		local lvl = profile.upgrade_level(wid)
 		local cost = weapons_db.upgrade_cost(lvl)
 		local cur = math.floor(w.damage * (1 + lvl * weapons_db.UPGRADE_DAMAGE))
 		local nxt = math.floor(w.damage * (1 + (lvl + 1) * weapons_db.UPGRADE_DAMAGE))
 		local maxed = lvl >= weapons_db.UPGRADE_MAX
-		add_row(self, m, idx, w.title .. "  [" .. lvl .. "/" .. weapons_db.UPGRADE_MAX .. "]",
-			maxed and ("Урон " .. cur .. " — максимум") or ("Урон " .. cur .. " » " .. nxt),
-			maxed and "Макс." or ("Улучшить: " .. cost), not maxed and can_pay(cost), function()
+		local desc = maxed and i18n.t("damage_maxed", cur) or i18n.t("damage_stat", cur, nxt)
+		local btn_label = maxed and i18n.t("max_level") or (i18n.t("upgrade", cost) .. " " .. i18n.t("scrap_currency"))
+		add_row(self, m, idx, title .. "  [" .. lvl .. "/" .. weapons_db.UPGRADE_MAX .. "]",
+			desc, btn_label, not maxed and can_pay(cost), function()
 				pay(cost)
 				profile.data.upgrades[wid] = lvl + 1
 				save_and_refresh(self)
@@ -174,9 +167,12 @@ local function build_blacksmith(self, m)
 		idx = idx + 1
 	end
 	for _, mod_id in ipairs(weapons_db.mod_order) do
+		local title = i18n.mod_title(mod_id)
+		local desc = i18n.mod_desc(mod_id)
 		local mod = weapons_db.mods[mod_id]
 		local owned = profile.has_mod(mod_id)
-		add_row(self, m, idx, mod.title, mod.desc, owned and "Установлено" or price_label(mod.price, mod.gears),
+		local btn_label = owned and i18n.t("installed") or price_label(mod.price, mod.gears)
+		add_row(self, m, idx, title, desc, btn_label,
 			not owned and can_pay(mod.price, mod.gears), function()
 				pay(mod.price, mod.gears)
 				profile.data.mods[mod_id] = true
@@ -186,40 +182,43 @@ local function build_blacksmith(self, m)
 	end
 end
 
-local MERCHANT_TABS = {
-	{ id = "melee", title = "Оружие" },
-	{ id = "secondary", title = "Метательное" },
-	{ id = "shield", title = "Щиты" },
-	{ id = "armor", title = "Броня" },
-}
+local function get_merchant_tabs()
+	return {
+		{ id = "melee", title = i18n.t("tab_melee") },
+		{ id = "secondary", title = i18n.t("tab_secondary") },
+		{ id = "shield", title = i18n.t("tab_shield") },
+		{ id = "armor", title = i18n.t("tab_armor") },
+	}
+end
 
 local function merchant_items(tab)
 	local items = {}
 	if tab == "melee" then
 		for _, id in ipairs(weapons_db.melee_order) do
 			local w = weapons_db.get(id)
-			items[#items + 1] = { id = id, title = w.title, price = w.price, slot = "melee",
-				desc = "Урон " .. w.damage .. ", дальность " .. w.range .. (w.bleed_chance and ", кровотечение" or "") }
+			local desc = i18n.t("item_range_desc", w.damage, w.range)
+			if w.bleed_chance then desc = desc .. i18n.t("bleed_suffix") end
+			items[#items + 1] = { id = id, title = i18n.weapon_title(id), price = w.price, slot = "melee", desc = desc }
 		end
 	elseif tab == "secondary" then
 		for _, id in ipairs(weapons_db.secondary_order) do
 			local w = weapons_db.get(id)
-			local desc = w.kind == "ranged" and ("Урон " .. w.damage .. ", перезарядка " .. w.reload .. " c")
-				or ("Урон " .. w.damage .. ", запас " .. w.ammo .. " шт, подбираются")
-			items[#items + 1] = { id = id, title = w.title, price = w.price, slot = "secondary", desc = desc }
+			local desc = w.kind == "ranged" and i18n.t("ranged_reload_desc", w.damage, w.reload)
+				or i18n.t("ammo_desc", w.damage, w.ammo)
+			items[#items + 1] = { id = id, title = i18n.weapon_title(id), price = w.price, slot = "secondary", desc = desc }
 		end
 	elseif tab == "shield" then
 		for _, id in ipairs(weapons_db.shield_order) do
 			local s = weapons_db.shields[id]
-			items[#items + 1] = { id = id, title = s.title, price = s.price, slot = "shield",
-				desc = "Блок " .. math.floor(s.block * 100) .. "% урона спереди" }
+			items[#items + 1] = { id = id, title = i18n.shield_title(id), price = s.price, slot = "shield",
+				desc = i18n.t("shield_block_desc", math.floor(s.block * 100)) }
 		end
-		items[#items + 1] = { id = "", title = "Без щита", price = 0, slot = "shield", desc = "Парирование: окно 0.4 с, оглушает врага", free = true }
+		items[#items + 1] = { id = "", title = i18n.t("no_shield"), price = 0, slot = "shield", desc = i18n.t("no_shield_desc"), free = true }
 	else
 		for _, id in ipairs(armor_db.order) do
 			local a = armor_db.armors[id]
-			items[#items + 1] = { id = id, title = a.title, price = a.price, gears = a.gears, slot = "armor",
-				desc = "Поглощение " .. math.floor(a.armor * 100) .. "% урона" }
+			items[#items + 1] = { id = id, title = i18n.armor_title(id), price = a.price, gears = a.gears, slot = "armor",
+				desc = i18n.t("armor_absorb", math.floor(a.armor * 100)) }
 		end
 	end
 	return items
@@ -227,7 +226,7 @@ end
 
 local function build_merchant(self, m, tab)
 	tab = tab or "melee"
-	add_tabs(self, m, MERCHANT_TABS, tab, function(id)
+	add_tabs(self, m, get_merchant_tabs(), tab, function(id)
 		open_popup(self, "merchant", id)
 	end)
 	local d = profile.data
@@ -255,40 +254,49 @@ end
 
 local function build_gate(self, m)
 	local d = profile.data
-	ui.text(m.panel, 0, POPUP_H / 2 - 105, "Опыт пустоши: " .. d.total_xp, 0.6, ui.colors.text, 900, 40)
-	-- rows start half a row lower to leave room for the header line
+	ui.text(m.panel, 0, POPUP_H / 2 - 105, i18n.t("wasteland_xp", d.total_xp), 0.6, ui.colors.text, 900, 40)
 	local idx = 1.5
 	for i, a in ipairs(arenas_db.arenas) do
 		local unlocked = arenas_db.is_unlocked(i, d.total_xp)
-		local desc = unlocked and ("Серия 5 раундов + разрядка. Награда " .. a.win_credits .. " лома")
-			or ("Закрыто: нужно " .. a.required_xp .. " опыта")
-		add_row(self, m, idx, a.title, desc, "Турнир", unlocked, function()
+		local desc = unlocked and i18n.t("tournament_desc", a.win_credits)
+			or i18n.t("locked_xp", a.required_xp)
+		add_row(self, m, idx, i18n.arena_title(i), desc, i18n.t("mode_tournament"), unlocked, function()
 			start_match(self, { mode = "tournament", arena = i })
 		end, ui.colors.button)
-		-- survival button next to the tournament one
 		local top = POPUP_H / 2 - 150
 		local y = top - (idx - 1) * (ROW_H + 10)
-		local b = ui.modal_button(self.druid, m, nil, POPUP_W / 2 - 520, y, 280, 72, "Выживание", ui.colors.button_blue, function()
+		local b = ui.modal_button(self.druid, m, nil, POPUP_W / 2 - 520, y, 280, 72, i18n.t("mode_survival"), ui.colors.button_blue, function()
 			start_match(self, { mode = "survival", arena = i })
 		end, 0.55)
 		ui.set_button_enabled(b, unlocked, ui.colors.button_blue)
 		idx = idx + 1
 	end
 	for _, ch_id in ipairs(arenas_db.challenge_order) do
+		local ch_title = i18n.challenge_title(ch_id)
+		local ch_desc = i18n.challenge_desc(ch_id)
 		local ch = arenas_db.challenges[ch_id]
-		add_row(self, m, idx, "Испытание: " .. ch.title, ch.desc .. "  Награда: " .. ch.reward_gears .. " шест.",
-			"Начать", true, function()
+		add_row(self, m, idx, i18n.t("challenge_prefix", ch_title), ch_desc .. "  " .. i18n.t("challenge_reward", ch.reward_gears),
+			i18n.t("btn_start"), true, function()
 				start_match(self, { mode = "challenge", arena = 1, challenge = ch_id })
 			end, ui.colors.button_green)
 		idx = idx + 1
 	end
 end
 
+local function get_popup_title(kind)
+	if kind == "trainer" then return i18n.t("npc_trainer")
+	elseif kind == "blacksmith" then return i18n.t("npc_blacksmith")
+	elseif kind == "merchant" then return i18n.t("npc_merchant")
+	elseif kind == "gate" then return i18n.t("gate_title")
+	end
+	return ""
+end
+
 local POPUPS = {
-	trainer = { title = "Тренер Кассий", build = build_trainer },
-	blacksmith = { title = "Кузнец Вулкан — верстак", build = build_blacksmith },
-	merchant = { title = "Торговец Шайтан", build = build_merchant },
-	gate = { title = "Ворота арены", build = build_gate },
+	trainer = { build = build_trainer },
+	blacksmith = { build = build_blacksmith },
+	merchant = { build = build_merchant },
+	gate = { build = build_gate },
 }
 
 open_popup = function(self, kind, arg)
@@ -304,7 +312,7 @@ open_popup = function(self, kind, arg)
 	gui.set_enabled(self.bottom, kind == nil)
 	if not kind then return end
 	local p = POPUPS[kind]
-	local m = ui.modal(self.druid, POPUP_W, POPUP_H, p.title)
+	local m = ui.modal(self.druid, POPUP_W, POPUP_H, get_popup_title(kind))
 	-- the 3D NPC stays visible behind a lighter shade
 	gui.set_color(m.shade, vmath.vector4(0, 0, 0, 0.25))
 	gui.set_position(m.panel, vmath.vector3(0, -40, 0))
@@ -317,11 +325,14 @@ end
 
 local function refresh_top(self)
 	local d = profile.data
-	self.level_text:set_text("Ур. " .. d.level)
+	self.level_text:set_text(i18n.t("lvl", d.level))
 	self.xp_bar.progress:set_to(d.xp / profile.xp_to_next(d.level))
-	self.scrap_text:set_text("Лом: " .. d.scrap)
-	self.gears_text:set_text("Шестерни: " .. d.gears)
-	self.points_text:set_text(d.stat_points > 0 and ("Очки: " .. d.stat_points .. " » Тренер") or "")
+	self.scrap_text:set_text(i18n.t("scrap", d.scrap))
+	self.gears_text:set_text(i18n.t("gears", d.gears))
+	self.points_text:set_text(d.stat_points > 0 and i18n.t("points_prompt", d.stat_points) or "")
+	if self.lang_label then
+		gui.set_text(self.lang_label, i18n.get_language():upper())
+	end
 end
 
 local function create_ui(self)
@@ -332,6 +343,16 @@ local function create_ui(self)
 	self.scrap_text = self.druid:new_text(ui.text(tl, 510, -70, "", 0.65, ui.colors.text, 260, 50, gui.PIVOT_W), "")
 	self.gears_text = self.druid:new_text(ui.text(tl, 760, -70, "", 0.65, ui.colors.text, 230, 50, gui.PIVOT_W), "")
 	self.points_text = self.druid:new_text(ui.text(tl, 990, -70, "", 0.55, ui.colors.stamina, 220, 50, gui.PIVOT_W), "")
+
+	local lang_btn = ui.button(self.druid, tl, 1280, -70, 110, 60, i18n.get_language():upper(), ui.colors.button_gray, function()
+		local next_lang = i18n.cycle_language()
+		refresh_top(self)
+		if self.popup_kind then
+			open_popup(self, self.popup_kind, self.popup_arg)
+		end
+		self.current_interact_id = nil -- force refresh of interact button text
+	end, 0.6)
+	self.lang_label = lang_btn.label
 
 	local bottom = ui.anchor(960, 0, nil, gui.ANCHOR_BOTTOM)
 	self.bottom = bottom
@@ -398,7 +419,7 @@ local function update_interact(self, dt)
 	if id ~= self.current_interact_id then
 		self.current_interact_id = id
 		if id then
-			local info = INTERACT_INFO[id]
+			local info = get_interact_info(id)
 			if info then
 				gui.set_enabled(self.interact_panel, true)
 				self.interact_btn:set_enabled(true)
