@@ -48,12 +48,12 @@ M.props = {
 
 -- Tournament series, sawtooth difficulty: 4 = semi-boss, 5 = boss, 6 = cool-down horde.
 M.series = {
-	{ title = "Раунд 1", enemies = { "runner" } },
-	{ title = "Раунд 2", enemies = { "raider", "runner" } },
-	{ title = "Раунд 3", enemies = { "raider", "thrower", "runner" } },
-	{ title = "Полубосс", enemies = { "brute", "runner" } },
-	{ title = "БОСС", enemies = { "boss" } },
-	{ title = "Разрядка: толпа", enemies = { "minion", "minion", "minion", "minion", "minion", "minion" }, horde = true },
+	{ title = "Раунд 1", title_key = "hud_round_1", enemies = { "runner" } },
+	{ title = "Раунд 2", title_key = "hud_round_2", enemies = { "raider", "runner" } },
+	{ title = "Раунд 3", title_key = "hud_round_3", enemies = { "raider", "thrower", "runner" } },
+	{ title = "Полубосс", title_key = "round_semiboss", enemies = { "brute", "runner" } },
+	{ title = "БОСС", title_key = "round_boss", enemies = { "boss" } },
+	{ title = "Разрядка: толпа", title_key = "hud_horde", enemies = { "minion", "minion", "minion", "minion", "minion", "minion" }, horde = true },
 }
 
 -- Survival: 4 growing waves of raiders and mutants.

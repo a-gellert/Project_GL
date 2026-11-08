@@ -21,7 +21,6 @@ local arenas_db = require("data.arenas_db")
 local weapons_db = require("data.weapons_db")
 local armor_db = require("data.armor_db")
 local enemies_db = require("data.enemies_db")
-local presets = require("data.npc_presets")
 
 local CAM_FOV = 0.9
 local LOOK_SENS = 0.0045
@@ -217,7 +216,7 @@ local function make_player(self)
 	builder.apply_player(obj.view, d)
 
 	local u = {
-		team = 1, is_player = true, name = "Ты",
+		team = 1, is_player = true, name = i18n.t("name_you"),
 		x = 0, z = self.def.radius * 0.25, r = 0.45, scale = 1,
 		hp = st.hp, str = st.str, agi = st.agi,
 		armor = armor_db.get(d.armor).armor,
@@ -295,7 +294,7 @@ local function spawn_enemy(self, kind, opts)
 		attacks = { profile[1], profile[2], profile[4] }
 	end
 	local u = {
-		team = opts.team or 2, kind = kind, name = presets.presets[preset_id].name,
+		team = opts.team or 2, kind = kind, preset = preset_id, name = i18n.npc_name(preset_id),
 		x = x, z = z,
 		r = 0.45 * look.scale, scale = look.scale,
 		hp = e.hp * mult * (opts.hp_mult or 1), armor = e.armor,
@@ -367,7 +366,7 @@ local function grant_trophy(self)
 			p.weight = w.weight or 1
 			p.attacks = weapons_db.melee_profile(w)
 			builder.set_weapon_visual(p.view, id)
-			return w.title
+			return i18n.weapon_title(id)
 		end
 	end
 	return nil
@@ -395,7 +394,7 @@ local function finish_match(self, victory)
 		i18n.t("kills_stat", r.kills),
 		i18n.t("scrap", r.scrap),
 		i18n.t("gears", r.gears),
-		"XP: +" .. r.xp,
+		i18n.t("xp_stat", r.xp),
 	}
 	if levels > 0 then
 		lines[#lines + 1] = i18n.t("msg_level_up", levels * stats.POINTS_PER_LEVEL)
@@ -892,7 +891,7 @@ local function update_hud(self)
 	hud.stamina, hud.stamina_max = p.stamina, p.max_stamina
 	hud.ammo, hud.ammo_max = p.ammo or 0, p.ammo_max or 0
 	hud.reload = p.reload_t or 0
-	hud.secondary_title = p.secondary and p.secondary.title or ""
+	hud.secondary_title = p.secondary and i18n.weapon_title(p.secondary.id) or ""
 	hud.aiming = p.state == "aim"
 	hud.aim_charge = p.charge or 0
 	hud.low_hp = p.hp < p.max_hp * 0.3
@@ -906,12 +905,12 @@ local function update_hud(self)
 	local enemies = alive_hostiles(self) + #(self.spawn_queue or {})
 	hud.enemies_left = enemies
 	if self.ffa then
-		hud.objective = "Побоище • врагов: " .. enemies .. " • нокауты: " .. (self.reward.kills or 0)
+		hud.objective = i18n.t("hud_objective_ffa", i18n.t("hud_brawl"), enemies, self.reward.kills or 0)
 	elseif self.challenge then
 		if self.challenge.kills then
-			hud.objective = "Убито: " .. self.challenge_kills .. "/" .. self.challenge.kills
+			hud.objective = i18n.t("hud_objective_kills", self.challenge_kills, self.challenge.kills)
 		elseif self.challenge.survive then
-			hud.objective = "Осталось: " .. math.max(0, math.ceil(self.challenge.survive - self.challenge_time)) .. " сек"
+			hud.objective = i18n.t("hud_objective_survive", math.max(0, math.ceil(self.challenge.survive - self.challenge_time)))
 		end
 	else
 		hud.objective = i18n.t("hud_enemies", enemies)
@@ -935,20 +934,20 @@ end
 
 -- Tutorial hints (first launch only) ---------------------------------------------
 
-local HINTS_DESKTOP = {
-	"WASD — движение, мышь — камера (клик захватывает курсор)",
-	"ЛКМ — удар. Кликай в ритме: срез, обратный срез, укол, тяжёлый замах",
-	"ПКМ — держи защиту. Нажми прямо перед ударом — парирование. ПКМ в замахе — финт",
-	"Q — пинок: пробивает защиту. Пробел — рывок",
-	"Shift/F — зажми, прицелься, отпусти — бросок. E — подобрать дротик",
-	"ЛКМ в момент чужого замаха — перехват: враг откроется",
+local HINT_KEYS_DESKTOP = {
+	"hint_desktop_1",
+	"hint_desktop_2",
+	"hint_desktop_3",
+	"hint_desktop_4",
+	"hint_desktop_5",
+	"hint_desktop_6",
 }
-local HINTS_MOBILE = {
-	"Левый джойстик — движение, свайп справа — камера",
-	"УДАР — серия из четырёх. Держи ЩИТ, нажми перед ударом — парирование",
-	"ПИНОК пробивает защиту, РЫВОК — уклон",
-	"ДРОТИК — зажми и отпусти. Верни палец в центр — отмена",
-	"УДАР в чужой замах — перехват. Не держи блок вечно",
+local HINT_KEYS_MOBILE = {
+	"hint_mobile_1",
+	"hint_mobile_2",
+	"hint_mobile_3",
+	"hint_mobile_4",
+	"hint_mobile_5",
 }
 
 local function update_hints(self, dt)
@@ -957,9 +956,10 @@ local function update_hints(self, dt)
 		return
 	end
 	self.hint_t = self.hint_t + dt
-	local hints = input.is_mobile and HINTS_MOBILE or HINTS_DESKTOP
+	local hints = input.is_mobile and HINT_KEYS_MOBILE or HINT_KEYS_DESKTOP
 	local i = math.floor(self.hint_t / 5) + 1
-	gs.hud.hint = hints[i]
+	local key = hints[i]
+	gs.hud.hint = key and i18n.t(key) or nil
 end
 
 -- Requests from GUI ---------------------------------------------------------------
@@ -1035,7 +1035,7 @@ local function handle_requests(self)
 					if ok then
 						profile.data.scrap = profile.data.scrap + res.scrap
 						profile.save()
-						res.lines[2] = "Металлолом: +" .. (res.scrap * 2) .. " (x2)"
+						res.lines[2] = i18n.t("result_scrap_double", res.scrap * 2)
 						res.changed = true
 					else
 						res.can_double = true
@@ -1117,7 +1117,7 @@ function init(self)
 
 	self.phase = "intro"
 	self.intro_timer = self.match.first and 1.2 or 0.8
-	gs.hud.round_title = self.def.title
+	gs.hud.round_title = i18n.arena_title(self.def.id)
 end
 
 function final(self)

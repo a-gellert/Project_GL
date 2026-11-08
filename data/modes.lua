@@ -2,6 +2,7 @@
 -- modules/match_modes.lua; the arena only calls the hooks below.
 local arenas_db = require("data.arenas_db")
 local weapons_db = require("data.weapons_db")
+local i18n = require("modules.i18n")
 
 local M = {}
 
@@ -20,7 +21,7 @@ local function tournament_round(ctx, index)
 	else
 		list = copy(r.enemies)
 	end
-	return list, r.title
+	return list, r.title_key and i18n.t(r.title_key) or r.title
 end
 
 local function survival_round(ctx, index)
@@ -31,7 +32,7 @@ local function survival_round(ctx, index)
 	for _ = 1, math.max(0, ctx.def.team_size - 5) do
 		list[#list + 1] = w[math.random(#w)]
 	end
-	return list, "Волна " .. index .. "/" .. #arenas_db.survival
+	return list, i18n.t("hud_wave", index, #arenas_db.survival)
 end
 
 M.tournament = {
@@ -64,7 +65,7 @@ M.sparring = {
 	total = function() return 1 end,
 	round = function(ctx, index)
 		if index > 1 then return nil end
-		return { "raider" }, "Спарринг"
+		return { "raider" }, i18n.t("round_sparring")
 	end,
 	reward = function() end,
 }
@@ -84,8 +85,8 @@ M.arena = {
 			ctx.arena_spawned = i
 		end
 		ctx.phase = "fight"
-		ctx.set_round_title("Побоище")
-		ctx.banner("Побоище на арене!")
+		ctx.set_round_title(i18n.t("hud_brawl"))
+		ctx.banner(i18n.t("banner_brawl"))
 		ctx.open_gate(true)
 		ctx.begin_gameplay(ctx.match.first)
 		return true
@@ -136,8 +137,9 @@ M.challenge = {
 		if not ch then return false end
 		ctx.spawn_queue = {}
 		ctx.phase = "fight"
-		ctx.set_round_title(ch.title)
-		ctx.banner(ch.title)
+		local title = i18n.challenge_title(ctx.match.challenge)
+		ctx.set_round_title(title)
+		ctx.banner(title)
 		ctx.open_gate(true)
 		ctx.begin_gameplay(ctx.match.first)
 		return true

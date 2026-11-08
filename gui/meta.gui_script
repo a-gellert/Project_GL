@@ -16,6 +16,7 @@ local H_BLOCK = hash("block")
 local H_PICKUP = hash("pickup")
 local H_INTERACT = hash("interact")
 local H_ENTER = hash("key_enter")
+local H_TOUCH_MULTI = hash("touch_multi")
 
 local function get_interact_info(id)
 	if id == "blacksmith" then
@@ -32,6 +33,7 @@ end
 
 local POPUP_W, POPUP_H = 1240, 820
 local ROW_H = 96
+local STICK_RADIUS = 120
 
 local open_popup
 
@@ -283,6 +285,100 @@ local function build_gate(self, m)
 	end
 end
 
+-- Mobile controls ----------------------------------------------------------------
+
+local function screen_scale()
+	local w, h = window.get_size()
+	return math.min(w / 1920, h / 1080)
+end
+
+local function create_mobile_controls(self)
+	if self.mobile_roots then return end
+	local bl = ui.anchor(0, 0, gui.ANCHOR_LEFT, gui.ANCHOR_BOTTOM)
+	self.mobile_roots = { bl }
+	self.stick_base = ui.circle(ui.box(bl, 250, 250, STICK_RADIUS * 2, STICK_RADIUS * 2, vmath.vector4(1, 1, 1, 0.15)))
+	self.stick_knob = ui.circle(ui.box(self.stick_base, 0, 0, 110, 110, vmath.vector4(1, 1, 1, 0.45)))
+	self.touches = {}
+end
+
+local function release_stick(self)
+	gs.camp_move_x, gs.camp_move_y = 0, 0
+	if self.stick_knob then
+		gui.set_position(self.stick_knob, vmath.vector3(0, 0, 0))
+	end
+end
+
+local function update_stick(self, touch)
+	local c = gui.get_screen_position(self.stick_base)
+	local r = STICK_RADIUS * screen_scale()
+	local dx, dy = touch.screen_x - c.x, touch.screen_y - c.y
+	local len = math.sqrt(dx * dx + dy * dy)
+	if len > r then
+		dx, dy = dx / len * r, dy / len * r
+	end
+	-- Screen Y grows downwards, gameplay "up" is positive.
+	local kx, ky = dx / r, -dy / r
+	gs.camp_move_x, gs.camp_move_y = kx, ky
+	gui.set_position(self.stick_knob, vmath.vector3(kx * STICK_RADIUS, ky * STICK_RADIUS, 0))
+end
+
+local function reset_mobile_input(self)
+	self.touches = {}
+	release_stick(self)
+end
+
+local function set_mobile(self, on)
+	input.is_mobile = on
+	if on then
+		create_mobile_controls(self)
+		if window.set_mouse_lock then window.set_mouse_lock(false) end
+	end
+	for _, n in ipairs(self.mobile_roots or {}) do
+		gui.set_enabled(n, on and not self.popup_kind)
+	end
+	if self.interact_badge_text then
+		gui.set_text(self.interact_badge_text, on and "▶" or "E")
+	end
+	if not on then
+		reset_mobile_input(self)
+	end
+end
+
+local function on_multitouch(self, action)
+	if not self.touches then self.touches = {} end
+	for _, touch in ipairs(action.touch) do
+		local id = touch.id
+		local t = self.touches[id]
+		if touch.pressed and not t then
+			-- World movement is disabled while a shop/gate popup is open.
+			if not self.popup_kind then
+				local w = window.get_size()
+				if touch.screen_x < w * 0.45 then
+					t = { role = "stick" }
+					self.touches[id] = t
+					update_stick(self, touch)
+				else
+					t = { role = "look", x = touch.screen_x, y = touch.screen_y }
+					self.touches[id] = t
+				end
+			end
+		elseif t and touch.released then
+			if t.role == "stick" then release_stick(self) end
+			self.touches[id] = nil
+		elseif t then
+			if t.role == "stick" then
+				update_stick(self, touch)
+			elseif t.role == "look" then
+				local dx = touch.screen_x - t.x
+				local dy = touch.screen_y - t.y
+				t.x, t.y = touch.screen_x, touch.screen_y
+				local k = 1.6 / math.max(screen_scale(), 0.3)
+				input.add_look(dx * k * 0.5, dy * k * 0.5)
+			end
+		end
+	end
+end
+
 local function get_popup_title(kind)
 	if kind == "trainer" then return i18n.t("npc_trainer")
 	elseif kind == "blacksmith" then return i18n.t("npc_blacksmith")
@@ -304,12 +400,16 @@ open_popup = function(self, kind, arg)
 		window.set_mouse_lock(false)
 	end
 	self.rmb_down = false
+	reset_mobile_input(self)
 	ui.close_modal(self.druid, self.modal)
 	self.modal = nil
 	self.popup_kind = kind
 	self.popup_arg = arg
 	gs.camp_focus = kind
 	gui.set_enabled(self.bottom, kind == nil)
+	for _, n in ipairs(self.mobile_roots or {}) do
+		gui.set_enabled(n, kind == nil)
+	end
 	if not kind then return end
 	local p = POPUPS[kind]
 	local m = ui.modal(self.druid, POPUP_W, POPUP_H, get_popup_title(kind))
@@ -395,6 +495,7 @@ function init(self)
 	end)
 	create_ui(self)
 	refresh_top(self)
+	set_mobile(self, input.detect_mobile())
 	gs.camp_focus = nil
 end
 
@@ -402,6 +503,7 @@ function final(self)
 	if window.set_mouse_lock then
 		window.set_mouse_lock(false)
 	end
+	reset_mobile_input(self)
 	self.druid:final()
 end
 
@@ -460,6 +562,15 @@ function on_input(self, action_id, action)
 			open_popup(self, self.current_interact_id)
 			return true
 		end
+	end
+
+	-- Touch joystick / camera swipe. Single-touch still goes to Druid below.
+	if action_id == H_TOUCH_MULTI then
+		if not input.is_mobile then
+			set_mobile(self, true)
+		end
+		on_multitouch(self, action)
+		return true
 	end
 
 	-- Mouse look when locked or holding RMB on desktop

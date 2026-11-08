@@ -103,7 +103,9 @@ check(i18n.detect_language() == "de", "Scenario F: Manual profile lang overrides
 rawset(_G, "sys", saved_sys)
 
 -- 4. Test translations in all 12 languages
-local test_keys = { "btn_strike", "btn_shield", "btn_continue", "npc_blacksmith", "gate_title", "scrap_currency" }
+local test_keys = { "btn_strike", "btn_shield", "btn_continue", "npc_blacksmith", "gate_title", "scrap_currency",
+	"hint_desktop_1", "hint_mobile_1", "hud_objective_ffa", "hud_objective_kills", "hud_objective_survive",
+	"round_sparring", "round_semiboss", "round_boss", "result_scrap_double", "s_sign", "xp_stat" }
 for _, lang in ipairs(i18n.LANGUAGES) do
 	i18n.set_language(lang.id, false)
 	for _, k in ipairs(test_keys) do

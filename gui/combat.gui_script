@@ -138,7 +138,7 @@ local function update_stick(self, touch)
 	if len > r then
 		dx, dy = dx / len * r, dy / len * r
 	end
-	input.stick_x, input.stick_y = dx / r, dy / r
+	input.stick_x, input.stick_y = dx / r, -dy / r
 	gui.set_position(self.stick_knob, vmath.vector3(input.stick_x * STICK_RADIUS, input.stick_y * STICK_RADIUS, 0))
 end
 
@@ -224,10 +224,33 @@ local function close_window(self)
 	self.modal = nil
 end
 
+-- A window steals touch_multi input, so releases that happen while it is open
+-- never reach the multitouch state. Drop stale fingers to avoid stuck buttons.
+local function clear_touches(self)
+	if self.touches then self.touches = {} end
+	input.stick_x, input.stick_y = 0, 0
+	if self.stick_knob then
+		gui.set_position(self.stick_knob, vmath.vector3(0, 0, 0))
+	end
+	input.block_held = false
+	input.throw_held = false
+end
+
+local function set_mobile_controls_enabled(self, enabled)
+	for _, n in ipairs(self.mobile_roots or {}) do
+		gui.set_enabled(n, enabled)
+	end
+end
+
 local function open_window(self, kind)
 	close_window(self)
 	self.window_kind = kind
-	if not kind then return end
+	if not kind then
+		set_mobile_controls_enabled(self, input.is_mobile)
+		return
+	end
+	clear_touches(self)
+	set_mobile_controls_enabled(self, false)
 	if window.set_mouse_lock then window.set_mouse_lock(false) end
 	if kind == "pause" then
 		local m = ui.modal(self.druid, 680, 420, i18n.t("btn_pause"))
