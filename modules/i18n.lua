@@ -1980,58 +1980,229 @@ local NPC_KEYS = {
 }
 
 local function normalize_lang(code)
-	if not code or code == "" then return nil end
+	if not code or type(code) ~= "string" then return nil end
+	code = string.gsub(code, "^[%s\"']+", "")
+	code = string.gsub(code, "[%s\"';]+$", "")
+	if code == "" then return nil end
+
+	-- Check autonyms & non-ASCII before lowercase (since string.lower only touches ASCII in Lua 5.1)
+	if string.find(code, "рус") or string.find(code, "Рус") or string.find(code, "РУС") then return "ru" end
+	if string.find(code, "việt") or string.find(code, "Việt") or string.find(code, "VIỆT")
+		or string.find(code, "tiếng") or string.find(code, "Tiếng") then return "vi" end
+	if string.find(code, "türk") or string.find(code, "Türk") or string.find(code, "TÜRK") then return "tr" end
+	if string.find(code, "españ") or string.find(code, "Españ") or string.find(code, "ESPAÑ") then return "es" end
+	if string.find(code, "portug") or string.find(code, "Portug") then return "pt" end
+	if string.find(code, "franç") or string.find(code, "Franç") then return "fr" end
+	if string.find(code, "日本") or string.find(code, "にほん") or string.find(code, "ニホン") then return "ja" end
+	if string.find(code, "中文") or string.find(code, "汉语") or string.find(code, "漢語") then return "zh" end
+	if string.find(code, "한국") or string.find(code, "조선") then return "ko" end
+
 	code = string.lower(code)
-	if string.sub(code, 1, 2) == "zh" then return "zh" end
-	if string.sub(code, 1, 2) == "pt" then return "pt" end
-	if string.sub(code, 1, 2) == "es" then return "es" end
-	if string.sub(code, 1, 2) == "ja" then return "ja" end
-	if string.sub(code, 1, 2) == "ko" then return "ko" end
-	local sub = string.sub(code, 1, 2)
-	if sub == "be" or sub == "uk" or sub == "kk" then return "ru" end
-	if M.SUPPORTED[sub] then return sub end
+
+	local two = string.sub(code, 1, 2)
+	if two == "zh" then return "zh" end
+	if two == "pt" then return "pt" end
+	if two == "es" then return "es" end
+	if two == "ja" then return "ja" end
+	if two == "ko" then return "ko" end
+	if two == "de" then return "de" end
+	if two == "fr" then return "fr" end
+	if two == "it" then return "it" end
+	if two == "tr" then return "tr" end
+	if two == "vi" then return "vi" end
+	if two == "ru" then return "ru" end
+	if two == "en" then return "en" end
+
+	-- Regional Cyrillic / CIS locales fallback to Russian
+	if two == "be" or two == "uk" or two == "kk" or two == "ky" or two == "uz" or two == "tg" or two == "az" or two == "hy" then
+		return "ru"
+	end
+
+	-- 3-letter ISO 639-2/3 & common aliases
+	local three = string.sub(code, 1, 3)
+	if three == "rus" or three == "bel" or three == "ukr" or three == "kaz" then return "ru" end
+	if three == "eng" then return "en" end
+	if three == "spa" then return "es" end
+	if three == "por" then return "pt" end
+	if three == "deu" or three == "ger" then return "de" end
+	if three == "fra" or three == "fre" then return "fr" end
+	if three == "ita" then return "it" end
+	if three == "tur" then return "tr" end
+	if three == "vie" then return "vi" end
+	if three == "jpn" then return "ja" end
+	if three == "zho" or three == "chi" then return "zh" end
+	if three == "kor" then return "ko" end
+
+	-- Full language names
+	if string.find(code, "rus") then return "ru" end
+	if string.find(code, "eng") then return "en" end
+	if string.find(code, "span") or string.find(code, "espa") then return "es" end
+	if string.find(code, "port") then return "pt" end
+	if string.find(code, "deut") or string.find(code, "germ") then return "de" end
+	if string.find(code, "fran") or string.find(code, "fren") then return "fr" end
+	if string.find(code, "ital") then return "it" end
+	if string.find(code, "turk") then return "tr" end
+	if string.find(code, "viet") then return "vi" end
+	if string.find(code, "japa") or string.find(code, "nihon") then return "ja" end
+	if string.find(code, "chin") or string.find(code, "zhong") then return "zh" end
+	if string.find(code, "kore") or string.find(code, "hang") then return "ko" end
+
 	return nil
 end
 
+local function territory_to_lang(territory)
+	if not territory or type(territory) ~= "string" or territory == "" then return nil end
+	local t = string.upper(string.sub(territory, 1, 2))
+	-- CIS / Russian speaking
+	if t == "RU" or t == "BY" or t == "KZ" or t == "KG" or t == "UZ" or t == "TJ"
+		or t == "AM" or t == "AZ" or t == "MD" or t == "GE" or t == "UA" then
+		return "ru"
+	end
+	-- Spanish speaking
+	if t == "ES" or t == "MX" or t == "AR" or t == "CO" or t == "CL" or t == "PE"
+		or t == "VE" or t == "EC" or t == "GT" or t == "CU" or t == "BO" or t == "DO"
+		or t == "HN" or t == "PY" or t == "SV" or t == "NI" or t == "CR" or t == "PA"
+		or t == "UY" or t == "PR" then
+		return "es"
+	end
+	-- Portuguese speaking
+	if t == "BR" or t == "PT" or t == "AO" or t == "MZ" then
+		return "pt"
+	end
+	-- German speaking
+	if t == "DE" or t == "AT" or t == "CH" or t == "LI" then
+		return "de"
+	end
+	-- French speaking
+	if t == "FR" or t == "BE" or t == "MC" or t == "SN" or t == "CI" or t == "CD" then
+		return "fr"
+	end
+	-- Italian speaking
+	if t == "IT" or t == "SM" or t == "VA" then
+		return "it"
+	end
+	-- Turkish
+	if t == "TR" or t == "CY" then
+		return "tr"
+	end
+	-- Vietnamese
+	if t == "VN" then
+		return "vi"
+	end
+	-- Japanese
+	if t == "JP" then
+		return "ja"
+	end
+	-- Chinese
+	if t == "CN" or t == "TW" or t == "HK" or t == "MO" then
+		return "zh"
+	end
+	-- Korean
+	if t == "KR" or t == "KP" then
+		return "ko"
+	end
+	-- English speaking
+	if t == "US" or t == "GB" or t == "UK" or t == "CA" or t == "AU" or t == "NZ" or t == "IE" or t == "ZA" then
+		return "en"
+	end
+	return nil
+end
+
+M.normalize_lang = normalize_lang
+M.territory_to_lang = territory_to_lang
+
 function M.detect_language()
+	-- 1. If player has an explicitly manual choice saved in profile, respect it!
 	local p = profile.data
-	if p and p.lang and M.SUPPORTED[p.lang] then
+	if p and p.lang_manual and p.lang and M.SUPPORTED[p.lang] then
 		return p.lang
 	end
 
+	-- 2. HTML5: check URL query params, portal SDKs, and browser preferences
 	if html5 then
-		local ok, nav_lang = pcall(function()
-			return html5.run("navigator.language || (navigator.languages && navigator.languages[0]) || ''")
+		local ok, candidates = pcall(function()
+			return html5.run([[(function() {
+				var res = [];
+				try {
+					var sp = new URLSearchParams(window.location.search || '');
+					var q = sp.get('lang') || sp.get('locale') || sp.get('hl') || sp.get('language');
+					if (q) res.push(q);
+					var h = window.location.hash || '';
+					var m = h.match(/[?&#](?:lang|locale|hl)=([a-zA-Z_-]+)/);
+					if (m && m[1]) res.push(m[1]);
+					if (window.poki_sdk && window.poki_sdk.getLanguage) {
+						var pl = window.poki_sdk.getLanguage();
+						if (pl) res.push(pl);
+					}
+					if (window.ysdk && window.ysdk.environment && window.ysdk.environment.i18n && window.ysdk.environment.i18n.lang) {
+						res.push(window.ysdk.environment.i18n.lang);
+					}
+					if (navigator.languages && navigator.languages.length) {
+						for (var i = 0; i < navigator.languages.length; i++) {
+							if (navigator.languages[i]) res.push(navigator.languages[i]);
+						}
+					}
+					if (navigator.language) res.push(navigator.language);
+					if (navigator.userLanguage) res.push(navigator.userLanguage);
+				} catch(e) {}
+				return res.join('|');
+			})()]])
 		end)
-		if ok and nav_lang and nav_lang ~= "" then
-			local norm = normalize_lang(nav_lang)
-			if norm then return norm end
+		if ok and candidates and candidates ~= "" then
+			for token in string.gmatch(candidates, "[^|]+") do
+				local norm = normalize_lang(token)
+				if norm then return norm end
+			end
 		end
 	end
 
-	local info = sys.get_sys_info()
+	-- 3. Defold system info
+	local info = sys and sys.get_sys_info and sys.get_sys_info()
 	if info then
-		local norm = normalize_lang(info.language)
-		if norm then return norm end
-		norm = normalize_lang(info.device_language)
-		if norm then return norm end
+		local dev_norm = normalize_lang(info.device_language)
+		local lang_norm = normalize_lang(info.language)
+		local terr_norm = territory_to_lang(info.territory)
+
+		-- If device_language is non-English, prefer it (e.g. Russian Windows with English UI)
+		if dev_norm and dev_norm ~= "en" then
+			return dev_norm
+		end
+
+		-- If territory indicates non-English (e.g. RU, ES, TR, JP, CN, BR, DE, etc.),
+		-- and info.language is "en" (common default on dev machines), territory takes precedence
+		if terr_norm and terr_norm ~= "en" then
+			return terr_norm
+		end
+
+		if dev_norm then return dev_norm end
+		if lang_norm then return lang_norm end
+		if terr_norm then return terr_norm end
 	end
 
 	return "en"
 end
 
 function M.init()
-	current_lang = M.detect_language()
-	if profile.data and not profile.data.lang then
-		profile.data.lang = current_lang
+	local p = profile.data
+	if p and p.lang_manual and p.lang and M.SUPPORTED[p.lang] then
+		current_lang = p.lang
+	else
+		current_lang = M.detect_language()
+		if p then
+			p.lang = current_lang
+			p.lang_manual = false
+		end
 	end
 end
 
-function M.set_language(lang)
+function M.set_language(lang, manual)
 	if M.SUPPORTED[lang] then
 		current_lang = lang
 		if profile.data then
 			profile.data.lang = lang
+			if manual ~= false then
+				profile.data.lang_manual = true
+			end
 			profile.save()
 		end
 		return true
@@ -2053,7 +2224,7 @@ function M.cycle_language()
 	end
 	local next_idx = (idx % #M.LANGUAGES) + 1
 	local next_lang = M.LANGUAGES[next_idx].id
-	M.set_language(next_lang)
+	M.set_language(next_lang, true)
 	return next_lang
 end
 

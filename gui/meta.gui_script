@@ -235,9 +235,9 @@ local function build_merchant(self, m, tab)
 		local equipped = d[it.slot] == it.id
 		local label, enabled, color
 		if equipped then
-			label, enabled, color = "Надето", false, ui.colors.button_gray
+			label, enabled, color = i18n.t("equipped"), false, ui.colors.button_gray
 		elseif owned then
-			label, enabled, color = "Надеть", true, ui.colors.button_green
+			label, enabled, color = i18n.t("equip"), true, ui.colors.button_green
 		else
 			label, enabled, color = price_label(it.price, it.gears), can_pay(it.price, it.gears), ui.colors.button
 		end
@@ -379,7 +379,7 @@ local function create_ui(self)
 	if res then
 		gs.last_result = nil
 		local toast = ui.panel(nil, 960, 900, 900, 90, vmath.vector4(0, 0, 0, 0.6))
-		ui.text(toast, 0, 0, res.title .. "  •  лом +" .. (res.scrap or 0), 0.8,
+		ui.text(toast, 0, 0, res.title .. "  •  " .. i18n.t("scrap_currency") .. " +" .. (res.scrap or 0), 0.8,
 			res.victory and ui.colors.gold or ui.colors.hp, 860, 70)
 		gui.animate(toast, "position.y", 1200, gui.EASING_INBACK, 0.5, 3.5, function()
 			gui.delete_node(toast)

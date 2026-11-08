@@ -34,6 +34,9 @@ if ($LASTEXITCODE -ne 0) { exit 1 }
 & $lua -e "package.path='./?.lua;'..package.path" tools/test_combat.lua
 if ($LASTEXITCODE -ne 0) { exit 1 }
 
+& $lua -e "package.path='./?.lua;'..package.path" tools/test_i18n.lua
+if ($LASTEXITCODE -ne 0) { exit 1 }
+
 if ($Build) {
     $jar = $env:DEFOLD_JAR
     if (-not $jar) {

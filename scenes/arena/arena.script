@@ -392,13 +392,13 @@ local function finish_match(self, victory)
 	profile.save()
 
 	local lines = {
-		"Убийств: " .. r.kills,
-		"Металлолом: +" .. r.scrap,
-		"Шестерни: +" .. r.gears,
-		"Опыт: +" .. r.xp,
+		i18n.t("kills_stat", r.kills),
+		i18n.t("scrap", r.scrap),
+		i18n.t("gears", r.gears),
+		"XP: +" .. r.xp,
 	}
 	if levels > 0 then
-		lines[#lines + 1] = "НОВЫЙ УРОВЕНЬ! +" .. (levels * stats.POINTS_PER_LEVEL) .. " очков у Тренера"
+		lines[#lines + 1] = i18n.t("msg_level_up", levels * stats.POINTS_PER_LEVEL)
 	end
 	if r.trophy then
 		lines[#lines + 1] = i18n.t("trophy", r.trophy)
@@ -555,7 +555,7 @@ local function handle_events(self)
 			if ev.target then
 				self.hitstop = math.max(self.hitstop, 0.06)
 				shake(self, 0.16)
-				gs.add_floater(ev.target.x, 1.6, ev.target.z, "ПИНОК", "gold")
+				gs.add_floater(ev.target.x, 1.6, ev.target.z, i18n.t("btn_kick"), "gold")
 			end
 		elseif t == "feint" then
 			local u = ev.unit
@@ -566,18 +566,18 @@ local function handle_events(self)
 		elseif t == "shock" then
 			local x, y, z = unit_pos(ev.unit)
 			fx.sparks(self.fx, x, y, z, 12, { speed = 5, color = palette.get("shock") })
-			gs.add_floater(x, y + 1, z, "ШОК", "blue")
+			gs.add_floater(x, y + 1, z, i18n.t("msg_shock"), "blue")
 		elseif t == "guard_break" then
 			local x, y, z = unit_pos(ev.unit, 1.35)
 			fx.guard_break(self.fx, x, y, z)
 			audio.play("slam", { gain = 0.6, speed = 1.25 })
-			gs.add_floater(x, y + 1, z, "Защита пробита", "gold")
+			gs.add_floater(x, y + 1, z, i18n.t("msg_guard_broken"), "gold")
 			shake(self, 0.22)
 			self.hitstop = math.max(self.hitstop, 0.045)
 		elseif t == "dodge" then
 			if ev.unit.is_player then
 				local x, y, z = unit_pos(ev.unit)
-				gs.add_floater(x, y + 1, z, "Уклон", "gray")
+				gs.add_floater(x, y + 1, z, i18n.t("msg_dodge"), "gray")
 				audio.play("dash", { gain = 0.5 })
 			end
 		elseif t == "death" then
@@ -599,18 +599,18 @@ local function handle_events(self)
 					local scrap = u.scrap or 0
 					if ev.finisher then
 						scrap = math.floor(scrap * 1.5)
-						gs.add_floater(x, y + 1.6, z, "ДОБИВАНИЕ!", "gold")
+						gs.add_floater(x, y + 1.6, z, i18n.t("msg_finish"), "gold")
 						fx.shockwave(self.fx, x, 0.15, z, "blood", 1.1, 18)
 					end
 					r.scrap = r.scrap + scrap
 					r.xp = r.xp + (u.xp or 0)
 					r.gears = r.gears + (u.gears or 0)
-					gs.add_floater(x, y + 1.1, z, "+" .. scrap .. " лома", "gold")
+					gs.add_floater(x, y + 1.1, z, "+" .. scrap .. " " .. i18n.t("scrap_currency"), "gold")
 					if u.boss and self.match.mode == "tournament" then
 						local trophy = grant_trophy(self)
 						if trophy then
 							r.trophy = trophy
-							banner(self, "Трофей: " .. trophy .. "!")
+							banner(self, i18n.t("trophy", trophy))
 						end
 					end
 					if self.mode.on_kill then self.mode.on_kill(self, u) end
@@ -767,7 +767,7 @@ local function update_player_input(self, dt)
 	if p.secondary and p.secondary.kind == "throw" then
 		local cnt = combat.pickup(self.world, p, edges.pickup and combat.PICKUP_RADIUS or combat.AUTO_PICKUP_RADIUS)
 		if cnt > 0 then
-			gs.add_floater(p.x, 2.2, p.z, "+" .. cnt .. " дротик", "gold")
+			gs.add_floater(p.x, 2.2, p.z, "+" .. cnt .. " " .. i18n.t("btn_dart"), "gold")
 		end
 	end
 end
@@ -914,7 +914,7 @@ local function update_hud(self)
 			hud.objective = "Осталось: " .. math.max(0, math.ceil(self.challenge.survive - self.challenge_time)) .. " сек"
 		end
 	else
-		hud.objective = "Врагов: " .. enemies
+		hud.objective = i18n.t("hud_enemies", enemies)
 	end
 
 	if self.boss and self.boss.alive then

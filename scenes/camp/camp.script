@@ -8,6 +8,7 @@ local gs = require("modules.game_state")
 local ads = require("modules.ads")
 local camera_rig = require("modules.camera_rig")
 local input = require("modules.input_adapter")
+local i18n = require("modules.i18n")
 
 local HIDDEN = vmath.vector3(0, -100, 0)
 local PLAYER_SPEED = 3.6
@@ -24,10 +25,10 @@ local FOCUS = {
 }
 
 local INTERACT = {
-	blacksmith = { x = -6, z = -4, y = 2.55, title = "КУЗНЕЦ" },
-	trainer = { x = 0, z = -8.2, y = 2.55, title = "ТРЕНЕР" },
-	merchant = { x = 6, z = -4, y = 2.55, title = "ТОРГОВЕЦ" },
-	gate = { x = 0, z = -15.4, y = 3.9, title = "ВОРОТА АРЕНЫ" },
+	blacksmith = { x = -6, z = -4, y = 2.55, key = "npc_blacksmith" },
+	trainer = { x = 0, z = -8.2, y = 2.55, key = "npc_trainer" },
+	merchant = { x = 6, z = -4, y = 2.55, key = "npc_merchant" },
+	gate = { x = 0, z = -15.4, y = 3.9, key = "gate_title" },
 }
 
 local function model(self, factory_url, x, y, z, sx, sy, sz, color_name, yaw)
@@ -344,7 +345,7 @@ local function update_prompt(self)
 	local d = INTERACT[best_id]
 	local sx, sy = project(self, d.x, d.y, d.z)
 	gs.camp_interact_id = best_id
-	gs.camp_prompt = { id = best_id, title = d.title, x = sx, y = sy, dist = best_d }
+	gs.camp_prompt = { id = best_id, title = i18n.t(d.key), x = sx, y = sy, dist = best_d }
 end
 
 local function update_camera(self, dt)

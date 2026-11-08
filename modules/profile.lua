@@ -8,8 +8,15 @@ local SAVE_VERSION = 1
 local save_path = nil
 
 local function defaults()
+
 	return {
+
 		version = SAVE_VERSION,
+
+		lang = nil,
+
+		lang_manual = false,
+
 		level = 1,
 		xp = 0,
 		total_xp = 0,
@@ -44,6 +51,7 @@ local function merge(dst, src)
 end
 
 function M.load()
+	if not (sys and sys.get_save_file) then return M.data end
 	save_path = save_path or sys.get_save_file("project_gl", "profile")
 	local data = defaults()
 	local ok, loaded = pcall(sys.load, save_path)
@@ -55,6 +63,7 @@ function M.load()
 end
 
 function M.save()
+	if not (sys and sys.get_save_file) then return end
 	save_path = save_path or sys.get_save_file("project_gl", "profile")
 	local ok, err = pcall(sys.save, save_path, M.data)
 	if not ok then

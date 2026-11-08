@@ -2,6 +2,7 @@
 -- First launch skips the menu entirely (zero friction): straight into the arena.
 local profile = require("modules.profile")
 local gs = require("modules.game_state")
+local i18n = require("modules.i18n")
 
 local PROXIES = {
 	camp = "#camp_proxy",
@@ -30,8 +31,8 @@ local function request_scene(self, name)
 end
 
 function init(self)
-	msg.post(".", "acquire_input_focus")
 	profile.load()
+	i18n.init()
 	if not profile.data.tutorial_done then
 		gs.next_match = { mode = "tournament", arena = 1, first = true }
 		load_scene(self, "arena")

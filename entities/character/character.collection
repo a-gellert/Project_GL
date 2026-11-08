@@ -1,41 +1,12 @@
 name: "character"
-embedded_instances {
-  id: "root"
-  children: "shadow"
-  children: "shadow_soft"
-  children: "leg_l"
-  children: "leg_r"
-  children: "torso"
-  children: "belt"
-  children: "head"
-  children: "pad_l"
-  children: "pad_r"
-  children: "back"
-  children: "arm_r"
-  children: "arm_l"
-  data: ""
-  position {
-    x: 0
-    y: 0
-    z: 0
-  }
-  scale3 {
-    x: 1
-    y: 1
-    z: 1
-  }
-}
 instances {
   id: "shadow_soft"
   prototype: "/assets/models/generated/char_shadow.go"
   position {
-    x: 0
     y: 0.012
-    z: 0
   }
   scale3 {
     x: 1.75
-    y: 1
     z: 2.15
   }
 }
@@ -43,15 +14,180 @@ instances {
   id: "shadow"
   prototype: "/assets/models/generated/char_shadow.go"
   position {
-    x: 0
     y: 0.024
-    z: 0
   }
   scale3 {
     x: 1.12
-    y: 1
     z: 1.46
   }
+}
+instances {
+  id: "leg_l_mesh"
+  prototype: "/assets/models/generated/char_leg.go"
+}
+instances {
+  id: "leg_r_mesh"
+  prototype: "/assets/models/generated/char_leg.go"
+}
+instances {
+  id: "torso"
+  prototype: "/assets/models/generated/char_torso.go"
+  position {
+    y: 1.18
+  }
+}
+instances {
+  id: "belt"
+  prototype: "/assets/models/generated/char_belt.go"
+  position {
+    y: 0.86
+  }
+}
+instances {
+  id: "head"
+  prototype: "/assets/models/generated/char_head.go"
+  children: "helmet"
+  position {
+    y: 1.74
+  }
+}
+instances {
+  id: "helm_goggles"
+  prototype: "/assets/models/generated/helm_goggles.go"
+}
+instances {
+  id: "helm_centurion"
+  prototype: "/assets/models/generated/helm_centurion.go"
+}
+instances {
+  id: "helm_welding"
+  prototype: "/assets/models/generated/helm_welding.go"
+}
+instances {
+  id: "pad_l"
+  prototype: "/assets/models/generated/char_pad.go"
+  position {
+    x: -0.36
+    y: 1.5
+  }
+}
+instances {
+  id: "pad_r"
+  prototype: "/assets/models/generated/char_pad.go"
+  position {
+    x: 0.36
+    y: 1.5
+  }
+}
+instances {
+  id: "back_quiver"
+  prototype: "/assets/models/generated/back_quiver.go"
+}
+instances {
+  id: "back_pack"
+  prototype: "/assets/models/generated/back_pack.go"
+}
+instances {
+  id: "arm_r_mesh"
+  prototype: "/assets/models/generated/char_arm.go"
+}
+instances {
+  id: "weapon_pipe"
+  prototype: "/assets/models/generated/weapon_pipe.go"
+  position {
+    z: -0.55
+  }
+}
+instances {
+  id: "weapon_machete"
+  prototype: "/assets/models/generated/weapon_machete.go"
+  position {
+    z: -0.55
+  }
+}
+instances {
+  id: "weapon_bat"
+  prototype: "/assets/models/generated/weapon_bat.go"
+  position {
+    z: -0.55
+  }
+}
+instances {
+  id: "weapon_saw"
+  prototype: "/assets/models/generated/weapon_saw.go"
+  position {
+    z: -0.55
+  }
+}
+instances {
+  id: "weapon_shiv"
+  prototype: "/assets/models/generated/weapon_shiv.go"
+  position {
+    z: -0.55
+  }
+}
+instances {
+  id: "weapon_claw"
+  prototype: "/assets/models/generated/weapon_claw.go"
+  position {
+    z: -0.55
+  }
+}
+instances {
+  id: "weapon_hammer"
+  prototype: "/assets/models/generated/weapon_hammer.go"
+  position {
+    z: -0.55
+  }
+}
+instances {
+  id: "arm_l_mesh"
+  prototype: "/assets/models/generated/char_arm.go"
+}
+instances {
+  id: "shield_stop"
+  prototype: "/assets/models/generated/shield_stop.go"
+  position {
+    z: -0.55
+  }
+}
+instances {
+  id: "shield_manhole"
+  prototype: "/assets/models/generated/shield_manhole.go"
+  position {
+    z: -0.55
+  }
+}
+instances {
+  id: "shield_door"
+  prototype: "/assets/models/generated/shield_door.go"
+  position {
+    z: -0.55
+  }
+}
+instances {
+  id: "shield_round"
+  prototype: "/assets/models/generated/shield_round.go"
+  position {
+    z: -0.55
+  }
+}
+scale_along_z: 1
+embedded_instances {
+  id: "root"
+  children: "arm_l"
+  children: "arm_r"
+  children: "back"
+  children: "belt"
+  children: "head"
+  children: "leg_l"
+  children: "leg_r"
+  children: "pad_l"
+  children: "pad_r"
+  children: "shadow"
+  children: "shadow_soft"
+  children: "torso"
+  data: ""
 }
 embedded_instances {
   id: "leg_l"
@@ -60,26 +196,6 @@ embedded_instances {
   position {
     x: -0.14
     y: 0.82
-    z: 0
-  }
-  scale3 {
-    x: 1
-    y: 1
-    z: 1
-  }
-}
-instances {
-  id: "leg_l_mesh"
-  prototype: "/assets/models/generated/char_leg.go"
-  position {
-    x: 0
-    y: 0
-    z: 0
-  }
-  scale3 {
-    x: 1
-    y: 1
-    z: 1
   }
 }
 embedded_instances {
@@ -89,423 +205,54 @@ embedded_instances {
   position {
     x: 0.14
     y: 0.82
-    z: 0
-  }
-  scale3 {
-    x: 1
-    y: 1
-    z: 1
-  }
-}
-instances {
-  id: "leg_r_mesh"
-  prototype: "/assets/models/generated/char_leg.go"
-  position {
-    x: 0
-    y: 0
-    z: 0
-  }
-  scale3 {
-    x: 1
-    y: 1
-    z: 1
-  }
-}
-instances {
-  id: "torso"
-  prototype: "/assets/models/generated/char_torso.go"
-  position {
-    x: 0
-    y: 1.18
-    z: 0
-  }
-  scale3 {
-    x: 1
-    y: 1
-    z: 1
-  }
-}
-instances {
-  id: "belt"
-  prototype: "/assets/models/generated/char_belt.go"
-  position {
-    x: 0
-    y: 0.86
-    z: 0
-  }
-  scale3 {
-    x: 1
-    y: 1
-    z: 1
-  }
-}
-instances {
-  id: "head"
-  prototype: "/assets/models/generated/char_head.go"
-  children: "helmet"
-  position {
-    x: 0
-    y: 1.74
-    z: 0
-  }
-  scale3 {
-    x: 1
-    y: 1
-    z: 1
   }
 }
 embedded_instances {
   id: "helmet"
-  children: "helm_goggles"
   children: "helm_centurion"
+  children: "helm_goggles"
   children: "helm_welding"
   data: ""
   position {
-    x: 0
     y: 0.12
-    z: 0
-  }
-  scale3 {
-    x: 1
-    y: 1
-    z: 1
-  }
-}
-instances {
-  id: "helm_goggles"
-  prototype: "/assets/models/generated/helm_goggles.go"
-  position {
-    x: 0
-    y: 0
-    z: 0
-  }
-  scale3 {
-    x: 1
-    y: 1
-    z: 1
-  }
-}
-instances {
-  id: "helm_centurion"
-  prototype: "/assets/models/generated/helm_centurion.go"
-  position {
-    x: 0
-    y: 0
-    z: 0
-  }
-  scale3 {
-    x: 1
-    y: 1
-    z: 1
-  }
-}
-instances {
-  id: "helm_welding"
-  prototype: "/assets/models/generated/helm_welding.go"
-  position {
-    x: 0
-    y: 0
-    z: 0
-  }
-  scale3 {
-    x: 1
-    y: 1
-    z: 1
-  }
-}
-instances {
-  id: "pad_l"
-  prototype: "/assets/models/generated/char_pad.go"
-  position {
-    x: -0.36
-    y: 1.5
-    z: 0
-  }
-  scale3 {
-    x: 1
-    y: 1
-    z: 1
-  }
-}
-instances {
-  id: "pad_r"
-  prototype: "/assets/models/generated/char_pad.go"
-  position {
-    x: 0.36
-    y: 1.5
-    z: 0
-  }
-  scale3 {
-    x: 1
-    y: 1
-    z: 1
   }
 }
 embedded_instances {
   id: "back"
-  children: "back_quiver"
   children: "back_pack"
+  children: "back_quiver"
   data: ""
   position {
-    x: 0
     y: 1.25
     z: 0.24
-  }
-  scale3 {
-    x: 1
-    y: 1
-    z: 1
-  }
-}
-instances {
-  id: "back_quiver"
-  prototype: "/assets/models/generated/back_quiver.go"
-  position {
-    x: 0
-    y: 0
-    z: 0
-  }
-  scale3 {
-    x: 1
-    y: 1
-    z: 1
-  }
-}
-instances {
-  id: "back_pack"
-  prototype: "/assets/models/generated/back_pack.go"
-  position {
-    x: 0
-    y: 0
-    z: 0
-  }
-  scale3 {
-    x: 1
-    y: 1
-    z: 1
   }
 }
 embedded_instances {
   id: "arm_r"
   children: "arm_r_mesh"
-  children: "weapon_pipe"
-  children: "weapon_machete"
   children: "weapon_bat"
-  children: "weapon_saw"
-  children: "weapon_shiv"
   children: "weapon_claw"
   children: "weapon_hammer"
+  children: "weapon_machete"
+  children: "weapon_pipe"
+  children: "weapon_saw"
+  children: "weapon_shiv"
   data: ""
   position {
     x: 0.38
     y: 1.42
-    z: 0
-  }
-  scale3 {
-    x: 1
-    y: 1
-    z: 1
-  }
-}
-instances {
-  id: "arm_r_mesh"
-  prototype: "/assets/models/generated/char_arm.go"
-  position {
-    x: 0
-    y: 0
-    z: 0
-  }
-  scale3 {
-    x: 1
-    y: 1
-    z: 1
-  }
-}
-instances {
-  id: "weapon_pipe"
-  prototype: "/assets/models/generated/weapon_pipe.go"
-  position {
-    x: 0
-    y: 0
-    z: -0.55
-  }
-  scale3 {
-    x: 1
-    y: 1
-    z: 1
-  }
-}
-instances {
-  id: "weapon_machete"
-  prototype: "/assets/models/generated/weapon_machete.go"
-  position {
-    x: 0
-    y: 0
-    z: -0.55
-  }
-  scale3 {
-    x: 1
-    y: 1
-    z: 1
-  }
-}
-instances {
-  id: "weapon_bat"
-  prototype: "/assets/models/generated/weapon_bat.go"
-  position {
-    x: 0
-    y: 0
-    z: -0.55
-  }
-  scale3 {
-    x: 1
-    y: 1
-    z: 1
-  }
-}
-instances {
-  id: "weapon_saw"
-  prototype: "/assets/models/generated/weapon_saw.go"
-  position {
-    x: 0
-    y: 0
-    z: -0.55
-  }
-  scale3 {
-    x: 1
-    y: 1
-    z: 1
-  }
-}
-instances {
-  id: "weapon_shiv"
-  prototype: "/assets/models/generated/weapon_shiv.go"
-  position {
-    x: 0
-    y: 0
-    z: -0.55
-  }
-  scale3 {
-    x: 1
-    y: 1
-    z: 1
-  }
-}
-instances {
-  id: "weapon_claw"
-  prototype: "/assets/models/generated/weapon_claw.go"
-  position {
-    x: 0
-    y: 0
-    z: -0.55
-  }
-  scale3 {
-    x: 1
-    y: 1
-    z: 1
-  }
-}
-instances {
-  id: "weapon_hammer"
-  prototype: "/assets/models/generated/weapon_hammer.go"
-  position {
-    x: 0
-    y: 0
-    z: -0.55
-  }
-  scale3 {
-    x: 1
-    y: 1
-    z: 1
   }
 }
 embedded_instances {
   id: "arm_l"
   children: "arm_l_mesh"
-  children: "shield_stop"
-  children: "shield_manhole"
   children: "shield_door"
+  children: "shield_manhole"
   children: "shield_round"
+  children: "shield_stop"
   data: ""
   position {
     x: -0.38
     y: 1.42
-    z: 0
-  }
-  scale3 {
-    x: 1
-    y: 1
-    z: 1
   }
 }
-instances {
-  id: "arm_l_mesh"
-  prototype: "/assets/models/generated/char_arm.go"
-  position {
-    x: 0
-    y: 0
-    z: 0
-  }
-  scale3 {
-    x: 1
-    y: 1
-    z: 1
-  }
-}
-instances {
-  id: "shield_stop"
-  prototype: "/assets/models/generated/shield_stop.go"
-  position {
-    x: 0
-    y: 0
-    z: -0.55
-  }
-  scale3 {
-    x: 1
-    y: 1
-    z: 1
-  }
-}
-instances {
-  id: "shield_manhole"
-  prototype: "/assets/models/generated/shield_manhole.go"
-  position {
-    x: 0
-    y: 0
-    z: -0.55
-  }
-  scale3 {
-    x: 1
-    y: 1
-    z: 1
-  }
-}
-instances {
-  id: "shield_door"
-  prototype: "/assets/models/generated/shield_door.go"
-  position {
-    x: 0
-    y: 0
-    z: -0.55
-  }
-  scale3 {
-    x: 1
-    y: 1
-    z: 1
-  }
-}
-instances {
-  id: "shield_round"
-  prototype: "/assets/models/generated/shield_round.go"
-  position {
-    x: 0
-    y: 0
-    z: -0.55
-  }
-  scale3 {
-    x: 1
-    y: 1
-    z: 1
-  }
-}
-scale_along_z: 1
