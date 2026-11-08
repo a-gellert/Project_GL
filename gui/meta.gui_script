@@ -12,6 +12,32 @@ local arenas_db = require("data.arenas_db")
 local input = require("modules.input_adapter")
 local H_TOUCH = hash("touch")
 local H_BLOCK = hash("block")
+local H_PICKUP = hash("pickup")
+local H_INTERACT = hash("interact")
+local H_ENTER = hash("key_enter")
+
+local INTERACT_INFO = {
+	blacksmith = {
+		title = "КУЗНЕЦ ВУЛКАН",
+		desc = "Улучшение оружия и верстак",
+		color = vmath.vector4(0.55, 0.32, 0.16, 0.95),
+	},
+	trainer = {
+		title = "ТРЕНЕР КАССИЙ",
+		desc = "Характеристики и спарринг",
+		color = vmath.vector4(0.22, 0.38, 0.58, 0.95),
+	},
+	merchant = {
+		title = "ТОРГОВЕЦ ШАЙТАН",
+		desc = "Покупка оружия, щитов и брони",
+		color = vmath.vector4(0.65, 0.48, 0.18, 0.95),
+	},
+	gate = {
+		title = "ВЫЙТИ НА АРЕНУ",
+		desc = "Турнир, выживание, испытания",
+		color = vmath.vector4(0.72, 0.22, 0.18, 0.95),
+	},
+}
 
 local POPUP_W, POPUP_H = 1240, 820
 local ROW_H = 96
@@ -309,19 +335,24 @@ local function create_ui(self)
 
 	local bottom = ui.anchor(960, 0, nil, gui.ANCHOR_BOTTOM)
 	self.bottom = bottom
-	local entries = {
-		{ "Кузнец", "blacksmith", ui.colors.button },
-		{ "Тренер", "trainer", ui.colors.button_blue },
-		{ "Торговец", "merchant", ui.colors.button },
-	}
-	for i, e in ipairs(entries) do
-		ui.button(self.druid, bottom, -660 + (i - 1) * 330, 100, 300, 110, e[1], e[3], function()
-			open_popup(self, e[2])
-		end, 0.8)
-	end
-	ui.button(self.druid, bottom, 520, 110, 440, 140, "НА АРЕНУ", ui.colors.button_red, function()
-		open_popup(self, "gate")
-	end, 1.1)
+
+	-- Contextual interaction button shown when approaching an NPC or the arena gate
+	local btn_w, btn_h = 540, 96
+	self.interact_panel = ui.panel(bottom, 0, 105, btn_w, btn_h, ui.colors.panel_light)
+	self.interact_badge = ui.panel(self.interact_panel, -btn_w / 2 + 56, 0, 68, 56, vmath.vector4(0.08, 0.06, 0.05, 0.90))
+	self.interact_badge_text = ui.text(self.interact_badge, 0, 0, "E", 0.75, ui.colors.gold, 68, 56)
+	self.interact_title = ui.text(self.interact_panel, -btn_w / 2 + 105, 16, "", 0.72, ui.colors.text, 400, 44, gui.PIVOT_W)
+	self.interact_desc = ui.text(self.interact_panel, -btn_w / 2 + 105, -18, "", 0.44, ui.colors.text_dim, 400, 36, gui.PIVOT_W)
+
+	self.interact_btn = self.druid:new_button(self.interact_panel, function()
+		if self.current_interact_id and not self.popup_kind then
+			open_popup(self, self.current_interact_id)
+		end
+	end)
+
+	gui.set_enabled(self.interact_panel, false)
+	self.interact_btn:set_enabled(false)
+	self.current_interact_id = nil
 
 	local res = gs.last_result
 	if res then
@@ -353,12 +384,48 @@ function final(self)
 	self.druid:final()
 end
 
+local function update_interact(self, dt)
+	if self.popup_kind then
+		if self.current_interact_id then
+			self.current_interact_id = nil
+			gui.set_enabled(self.interact_panel, false)
+			self.interact_btn:set_enabled(false)
+		end
+		return
+	end
+
+	local id = gs.camp_interact_id
+	if id ~= self.current_interact_id then
+		self.current_interact_id = id
+		if id then
+			local info = INTERACT_INFO[id]
+			if info then
+				gui.set_enabled(self.interact_panel, true)
+				self.interact_btn:set_enabled(true)
+				gui.set_color(self.interact_panel, info.color)
+				gui.set_text(self.interact_title, info.title)
+				gui.set_text(self.interact_desc, info.desc)
+				gui.set_text(self.interact_badge_text, input.is_mobile and "▶" or "E")
+				gui.set_scale(self.interact_panel, vmath.vector3(0.9, 0.9, 1))
+				gui.animate(self.interact_panel, "scale", vmath.vector3(1, 1, 1), gui.EASING_OUTBACK, 0.18)
+			else
+				gui.set_enabled(self.interact_panel, false)
+				self.interact_btn:set_enabled(false)
+			end
+		else
+			gui.set_enabled(self.interact_panel, false)
+			self.interact_btn:set_enabled(false)
+		end
+	end
+end
+
 function update(self, dt)
 	self.druid:update(dt)
 	if self.refresh_top then
 		self.refresh_top = false
 		refresh_top(self)
 	end
+	update_interact(self, dt)
 end
 
 function on_message(self, message_id, message, sender)
@@ -366,6 +433,14 @@ function on_message(self, message_id, message, sender)
 end
 
 function on_input(self, action_id, action)
+	-- Interaction key (E or Enter) when near an NPC or gate
+	if (action_id == H_PICKUP or action_id == H_INTERACT or action_id == H_ENTER) and action.pressed then
+		if self.current_interact_id and not self.popup_kind then
+			open_popup(self, self.current_interact_id)
+			return true
+		end
+	end
+
 	-- Mouse look when locked or holding RMB on desktop
 	if action_id == nil then
 		if not input.is_mobile and not self.popup_kind then

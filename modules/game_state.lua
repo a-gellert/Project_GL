@@ -13,6 +13,7 @@ M.camp_focus = nil
 -- Nearby interactable written by scenes/camp/camp.script:
 -- { id, title, x, y } where x/y are screen-space pixels for the floating prompt.
 M.camp_prompt = nil
+M.camp_interact_id = nil
 -- Mobile camp joystick (-1..1). Keyboard camp movement lives in camp.script.
 M.camp_move_x = 0
 M.camp_move_y = 0

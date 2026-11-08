@@ -12,7 +12,7 @@ local input = require("modules.input_adapter")
 local HIDDEN = vmath.vector3(0, -100, 0)
 local PLAYER_SPEED = 3.6
 local PLAYER_RADIUS = 0.45
-local INTERACT_RADIUS = 2.15
+local INTERACT_RADIUS = 2.8
 local LOOK_SENS = 0.0045
 
 -- Camera focus points: { target, yaw, pitch, dist }
@@ -164,6 +164,7 @@ function init(self)
 	math.randomseed(os.time())
 	msg.post(".", "acquire_input_focus")
 	gs.camp_prompt = nil
+	gs.camp_interact_id = nil
 	gs.camp_focus = nil
 	gs.camp_move_x, gs.camp_move_y = 0, 0
 	self.keys = { up = false, down = false, left = false, right = false, cam_left = false, cam_right = false }
@@ -308,30 +309,42 @@ local function project(self, x, y, z)
 	return (p.x / p.w + 1) * 0.5 * w, (p.y / p.w + 1) * 0.5 * h
 end
 
+local function get_best_interact(u)
+	local best_id, best_d = nil, INTERACT_RADIUS
+	for id, d in pairs(INTERACT) do
+		local dx, dz
+		if id == "gate" then
+			local gx = math.max(0, math.abs(u.x) - 2.2)
+			local gz = u.z - d.z
+			dx, dz = gx, gz
+		else
+			dx, dz = u.x - d.x, u.z - d.z
+		end
+		local dist = math.sqrt(dx * dx + dz * dz)
+		if dist < best_d then
+			best_id, best_d = id, dist
+		end
+	end
+	return best_id, best_d
+end
+
 local function update_prompt(self)
 	if gs.camp_focus then
 		gs.camp_prompt = nil
+		gs.camp_interact_id = nil
 		return
 	end
 	local u = self.player.u
-	local best_id, best, best_d = nil, nil, INTERACT_RADIUS
-	for id, d in pairs(INTERACT) do
-		local dx, dz = u.x - d.x, u.z - d.z
-		local dist = math.sqrt(dx * dx + dz * dz)
-		if dist < best_d then
-			best_id, best, best_d = id, d, dist
-		end
-	end
-	if not best then
+	local best_id, best_d = get_best_interact(u)
+	if not best_id then
 		gs.camp_prompt = nil
+		gs.camp_interact_id = nil
 		return
 	end
-	local sx, sy = project(self, best.x, best.y, best.z)
-	if not sx then
-		gs.camp_prompt = nil
-		return
-	end
-	gs.camp_prompt = { id = best_id, title = best.title, x = sx, y = sy }
+	local d = INTERACT[best_id]
+	local sx, sy = project(self, d.x, d.y, d.z)
+	gs.camp_interact_id = best_id
+	gs.camp_prompt = { id = best_id, title = d.title, x = sx, y = sy, dist = best_d }
 end
 
 local function update_camera(self, dt)
@@ -392,6 +405,8 @@ end
 
 function final(self)
 	input.reset()
+	gs.camp_prompt = nil
+	gs.camp_interact_id = nil
 	if window.set_mouse_lock then
 		window.set_mouse_lock(false)
 	end
