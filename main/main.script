@@ -12,6 +12,7 @@ local PROXIES = {
 local function load_scene(self, name)
 	if self.current then
 		self.pending = name
+		msg.post(PROXIES[self.current], "release_input_focus")
 		msg.post(PROXIES[self.current], "unload")
 		return
 	end
@@ -31,6 +32,7 @@ local function request_scene(self, name)
 end
 
 function init(self)
+	msg.post(".", "acquire_input_focus")
 	profile.load()
 	i18n.init()
 	if not profile.data.tutorial_done then
@@ -47,6 +49,7 @@ function on_message(self, message_id, message, sender)
 	elseif message_id == hash("proxy_loaded") then
 		msg.post(sender, "init")
 		msg.post(sender, "enable")
+		msg.post(sender, "acquire_input_focus")
 		self.loading = false
 		if self.queued then
 			local next_scene = self.queued
