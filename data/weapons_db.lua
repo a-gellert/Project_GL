@@ -37,12 +37,12 @@ local WEAPONS = {
 	rebar_dart = {
 		kind = "throw", title = "Дротики из арматуры", damage = 24, ammo = 3,
 		speed = 18, speed_charge = 10, gravity = 9.8, charge_time = 0.55, cooldown = 0.32, price = 0,
-		visual = { model = "weapon_shiv", color = "rust_dark" },
+		visual = { model = "weapon_dart", color = "rust_dark" },
 	},
 	harpoon = {
 		kind = "throw", title = "Охотничьи гарпуны", damage = 36, ammo = 4,
 		speed = 20, speed_charge = 12, gravity = 9.8, charge_time = 0.65, cooldown = 0.38, price = 600,
-		visual = { model = "weapon_shiv", color = "steel" },
+		visual = { model = "weapon_harpoon", color = "steel" },
 	},
 	spring_crossbow = {
 		kind = "ranged", title = "Рессорный арбалет", damage = 42, ammo = 1, reload = 1.6,

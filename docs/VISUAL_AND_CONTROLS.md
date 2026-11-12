@@ -17,6 +17,10 @@ What was changed to move the project closer:
   contrast, warm bounce from the sand, subtle rim and sun glint;
 - `entities/character/character.collection`: two-layer character contact
   shadow (soft penumbra + dark core), offset away from the sun;
+- `assets/models/shieldwall/characters.glb`: one shared skeleton, six
+  Shieldwall body archetypes (scrapper, raider, juggernaut, warlord, Egyptian,
+  hoplite) and all weapon/shield/helmet/back variants, with baked clips for
+  idle/walk/run/attacks/block/hit/death;
 - `scenes/arena/arena.script` and `scenes/camp/camp.script`: contact shadows
   under props, rocks, tires, statues, torches, wall bases and gate; arena gate
   banners and a broken stone ring on the sand;

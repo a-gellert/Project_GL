@@ -1,0 +1,51 @@
+#version 140
+
+// Skinned vertex-coloured variant of palette.vp.  Keeps the same stylised
+// lighting but reads COLOR_0 and applies the Defold bone matrix cache.
+
+in highp vec4 position;
+in mediump vec3 normal;
+in mediump vec4 color;
+in mediump vec4 bone_weights;
+in mediump vec4 bone_indices;
+
+out mediump vec3 var_normal;
+out highp vec3 var_world_pos;
+out highp vec3 var_view_pos;
+out highp float var_depth;
+out mediump vec4 var_color;
+
+uniform vs_uniforms
+{
+    highp mat4 mtx_world;
+    highp mat4 mtx_view;
+    highp mat4 mtx_proj;
+    mediump vec4 animation_data;
+};
+
+#include "/builtins/materials/skinning.glsl"
+
+void main()
+{
+    vec4 skinned_position = get_skinned_position(position);
+    mat4 skin_mat = mat4(1.0);
+#ifndef EDITOR
+    if (animation_data.y > 0.0)
+    {
+        skin_mat = get_bone_matrix(int(bone_indices.x)) * bone_weights.x
+                 + get_bone_matrix(int(bone_indices.y)) * bone_weights.y
+                 + get_bone_matrix(int(bone_indices.z)) * bone_weights.z
+                 + get_bone_matrix(int(bone_indices.w)) * bone_weights.w;
+    }
+#endif
+    vec3 skinned_normal = normalize(mat3(skin_mat) * normal);
+
+    vec4 world_pos = mtx_world * vec4(skinned_position.xyz, 1.0);
+    vec4 view_pos = mtx_view * world_pos;
+    var_normal = normalize(mat3(mtx_world) * skinned_normal);
+    var_world_pos = world_pos.xyz;
+    var_view_pos = view_pos.xyz;
+    var_color = color;
+    var_depth = -view_pos.z;
+    gl_Position = mtx_proj * view_pos;
+}

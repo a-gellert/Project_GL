@@ -75,13 +75,15 @@ data/
   arenas_db.lua       arenas, series, waves, challenges, props
   modes.lua           mode handlers (tournament/survival/sparring/challenge)
 assets/
-  models/generated/   GLB + .model/.go wrappers produced by Blender
-  materials/          palette (tint) + palette_vc (COLOR_0) shaders
+  models/generated/   GLB + .model/.go wrappers for the procedural environment kit
+  models/shieldwall/  rigged character GLB (6 bodies + weapons/shields/helmets) + .model/.go
+  materials/          palette (tint) + palette_vc (COLOR_0) + palette_skinned shaders
   sounds/             procedurally generated WAV SFX
   references/         concept art (excluded from the build via .defignore)
 tools/
   blender/generate_assets.py   procedural asset kit + .blend source
-  gen_character_collection.py  regenerates the character rig
+  blender/rig_shieldwall.py    rigs/animates the Shieldwall templates -> characters.glb
+  gen_character_collection.py  regenerates the character collection
   make_sfx.py                  procedural WAV SFX
   make_web_bundle.py           assembles a runnable HTML5/Poki bundle
   test_content.lua             pure-Lua content integrity test
@@ -111,22 +113,42 @@ hooks `total/round/start/update/on_kill/reward/rules`; no arena edits required.
 
 ## Asset pipeline
 
-All 3D content is procedurally authored, flat-shaded and very low-poly
-(character parts 64–264 triangles, merged environment modules 1.6k max):
+All environment/prop content is procedurally authored and flat-shaded.  The
+player and NPC characters use the Shieldwall template scene
+(`postapoc_shieldwall_assets.blend`): one shared skeleton, six body archetypes
+and every weapon/shield/helmet/back variant live in
+`assets/models/shieldwall/characters.glb`.
 
 ```bash
-# 1. Generate GLB meshes + .model/.go wrappers + assets/blender/*.blend
+# 1. Generate the procedural environment/prop GLBs + .model/.go wrappers
 blender --background --factory-startup --python tools/blender/generate_assets.py
 
-# 2. Regenerate the character collection (slots/sockets)
+# 2. Rig + animate the Shieldwall character templates and export characters.glb
+blender --background postapoc_shieldwall_assets.blend --python tools/blender/rig_shieldwall.py
+
+# 3. Regenerate the character collection (root/shadow/model)
 python tools/gen_character_collection.py
 
-# 3. Regenerate combat SFX
+# 4. Regenerate combat SFX
 python tools/make_sfx.py
 
-# 4. Optional QA renders of the kit -> assets/references/renders
+# 5. Optional QA renders of the kit -> assets/references/renders
 blender --background --factory-startup --python tools/blender/preview_assets.py
 ```
+
+The rigged character GLB exposes these mesh variants (toggled at runtime with
+`model.set_mesh_enabled`):
+
+- bodies: `body_scrapper`, `body_raider`, `body_juggernaut`, `body_warlord`,
+  `body_egyptian`, `body_hoplite`
+- weapons: pipe, machete, bat, saw, shiv, claw, hammer, crossbow, harpoon,
+  dart, spear, khopesh
+- shields: stop sign, manhole, car door, round, Egyptian
+- helmets: goggles, centurion, welding, bandana, Egyptian, warlord skull
+- backs: quiver, pack
+
+Animations: `idle`, `walk`, `run`, `attack_1`, `attack_2`, `attack_3`,
+`attack_heavy`, `block`, `hit`, `death`, `aim`, `throw`, `kick`, `dash`.
 
 The asset kit is split into:
 

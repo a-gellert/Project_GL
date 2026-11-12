@@ -23,9 +23,25 @@ local function exists(path)
 	return false
 end
 
+local SHIELDWALL_MODELS = {
+	-- variants baked into assets/models/shieldwall/characters.glb
+	weapon_pipe = true, weapon_machete = true, weapon_bat = true, weapon_saw = true,
+	weapon_shiv = true, weapon_claw = true, weapon_hammer = true, weapon_crossbow = true,
+	weapon_harpoon = true, weapon_dart = true, weapon_spear = true, weapon_khopesh = true,
+	shield_stop = true, shield_manhole = true, shield_door = true, shield_round = true,
+	shield_egyptian = true,
+	helm_goggles = true, helm_centurion = true, helm_welding = true, helm_bandana = true,
+	helm_egyptian = true, helm_warlord = true,
+	back_quiver = true, back_pack = true,
+}
+
 local function asset(model, where)
 	check(type(model) == "string" and model ~= "", where .. ": model missing")
 	if type(model) == "string" and model ~= "" then
+		if SHIELDWALL_MODELS[model] then
+			check(exists("assets/models/shieldwall/characters.glb"), where .. ": missing characters.glb")
+			return
+		end
 		check(exists("assets/models/generated/" .. model .. ".go"), where .. ": missing " .. model .. ".go")
 		check(exists("assets/models/generated/" .. model .. ".model"), where .. ": missing " .. model .. ".model")
 	end
