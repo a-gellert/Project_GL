@@ -16,7 +16,7 @@ if (-not $lua) {
 if (-not $lua) { throw "luajit-64.exe not found; set DEFOLD_LUAJIT" }
 
 $bad = @()
-$files = Get-ChildItem modules, data, gui, scenes, main -Recurse -File -Include *.lua, *.script, *.gui_script
+$files = Get-ChildItem modules, data, gui, scenes, main, render, entities -Recurse -File -Include *.lua, *.script, *.gui_script, *.render_script
 foreach ($f in $files) {
     $path = $f.FullName.Replace('\', '/')
     & $lua -e "local f,e=loadfile([[$path]]); if not f then io.stderr:write(tostring(e)..'\n'); os.exit(1) end"
@@ -37,6 +37,15 @@ if ($LASTEXITCODE -ne 0) { exit 1 }
 & $lua -e "package.path='./?.lua;'..package.path" tools/test_i18n.lua
 if ($LASTEXITCODE -ne 0) { exit 1 }
 
+$python = Get-Command python -ErrorAction SilentlyContinue
+if (-not $python) { $python = Get-Command py -ErrorAction SilentlyContinue }
+if ($python) {
+    & $python.Source tools/update_font_chars.py --check
+    if ($LASTEXITCODE -ne 0) { throw "Font charset is missing localization glyphs; run: python tools/update_font_chars.py" }
+} else {
+    Write-Warning "python not found; skipping font charset check"
+}
+
 if ($Build) {
     $jar = $env:DEFOLD_JAR
     if (-not $jar) {
@@ -51,6 +60,8 @@ if ($Build) {
             Select-Object -First 1
         if ($candidateJava) { $java = $candidateJava.FullName } else { $java = "java" }
     }
-    & $java -Xmx2g -cp $jar com.dynamo.bob.Bob --root . --platform x86_64-win32 --variant debug --archive --output build/validate
+    & $java --enable-native-access=ALL-UNNAMED -Xmx2g -cp $jar com.dynamo.bob.Bob --root . --platform x86_64-win32 --variant debug --archive --output build/validate
+    if ($LASTEXITCODE -ne 0) { throw "Bob build failed" }
     Write-Host "Bob build OK (build/validate)"
 }
+exit 0

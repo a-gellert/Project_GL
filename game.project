@@ -49,8 +49,10 @@ show_fullscreen_button = 0
 show_made_with_defold = 0
 
 [project]
-title = Project_GL
-dependencies#0 = https://github.com/defold/extension-poki-sdk/archive/refs/heads/main.zip
+title = Scrap Pit
+version = 1.0.0
+bundle_identifier = com.scrappit.game
+dependencies#0 = https://github.com/defold/extension-poki-sdk/archive/3e0c3296e6c4a27b99387d9c54d06626daa94b89.zip
 dependencies#1 = https://github.com/Insality/druid/archive/refs/tags/1.2.1.zip
 dependencies#2 = https://github.com/Insality/defold-event/archive/refs/tags/14.zip
 

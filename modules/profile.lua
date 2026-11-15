@@ -35,6 +35,9 @@ local function defaults()
 		fights = 0,
 		fights_since_ad = 0,
 		series_won = 0,
+		settings = {
+			sound = true,
+		},
 	}
 end
 

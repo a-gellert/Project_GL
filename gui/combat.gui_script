@@ -244,6 +244,7 @@ end
 
 local function open_window(self, kind)
 	close_window(self)
+	self.double_button = nil
 	self.window_kind = kind
 	if not kind then
 		set_mobile_controls_enabled(self, input.is_mobile)
@@ -347,6 +348,7 @@ end
 
 function init(self)
 	msg.post(".", "acquire_input_focus")
+	ui.click_url = "arena#sfx_click"
 	self.druid = druid.new(self)
 	self.druid:new_back_handler(function()
 		if self.window_kind == "pause" then
@@ -455,6 +457,9 @@ function update(self, dt)
 		if self.result_lines and self.result_lines[2] then
 			gui.set_text(self.result_lines[2], hud.result.lines[2])
 		end
+		if self.double_button then
+			ui.set_button_enabled(self.double_button, hud.result.can_double, ui.colors.button_green)
+		end
 	end
 
 	-- browser released pointer lock (Esc): treat as pause
@@ -498,7 +503,10 @@ function on_input(self, action_id, action)
 	end
 
 	if action_id == nil then
-		if not input.is_mobile and window.get_mouse_lock and window.get_mouse_lock() then
+		local locked = window.get_mouse_lock and window.get_mouse_lock()
+		-- Pointer lock is the normal path; holding guard also lets the player
+		-- steer the camera even when the browser/iframe denies pointer lock.
+		if not input.is_mobile and (locked or input.block_held) then
 			input.add_look(action.screen_dx or 0, action.screen_dy or 0)
 		end
 		return false

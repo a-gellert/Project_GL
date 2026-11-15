@@ -595,6 +595,34 @@ local STRINGS = {
 		vi = "Sát thương %d » %d",
 		zh = "伤害 %d » %d",
 	},
+	["desc_brawl"] = {
+		de = "Jeder gegen jeden, letzter Überlebender. Belohnung %d Schrott",
+		en = "Free-for-all, last fighter standing. Reward %d scrap",
+		es = "Todos contra todos, el último en pie. Recompensa %d chatarra",
+		fr = "Mêlée générale, dernier survivant. Récompense %d ferraille",
+		it = "Tutti contro tutti, ultimo in piedi. Ricompensa %d rottami",
+		ja = "生き残りをかけた大乱闘。報酬 %d スクラップ",
+		ko = "최후의 생존자를 가리는 난투. 보상 %d 고철",
+		pt = "Todos contra todos, o último de pé. Recompensa %d sucata",
+		ru = "Свалка, последний выживший. Награда %d лома",
+		tr = "Son ayakta kalan kazanır. Ödül %d hurda",
+		vi = "Hỗn chiến, người sống sót cuối cùng. Thưởng %d phế liệu",
+		zh = "混战，最后生还者获胜。奖励 %d 废料",
+	},
+	["desc_survival"] = {
+		de = "4 Wellen. Belohnung %d Schrott",
+		en = "4 waves. Reward %d scrap",
+		es = "4 oleadas. Recompensa %d chatarra",
+		fr = "4 vagues. Récompense %d ferraille",
+		it = "4 ondate. Ricompensa %d rottami",
+		ja = "4ウェーブ。報酬 %d スクラップ",
+		ko = "4웨이브. 보상 %d 고철",
+		pt = "4 ondas. Recompensa %d sucata",
+		ru = "4 волны. Награда %d лома",
+		tr = "4 dalga. Ödül %d hurda",
+		vi = "4 đợt. Thưởng %d phế liệu",
+		zh = "4波敌人。奖励 %d 废料",
+	},
 	["equip"] = {
 		de = "Ausrüsten",
 		en = "Equip",
@@ -693,6 +721,20 @@ local STRINGS = {
 		vi = "bánh răng",
 		zh = "齿轮",
 	},
+	["help"] = {
+		de = "Steuerung",
+		en = "Controls",
+		es = "Controles",
+		fr = "Commandes",
+		it = "Comandi",
+		ja = "操作",
+		ko = "조작",
+		pt = "Controles",
+		ru = "Управление",
+		tr = "Kontroller",
+		vi = "Điều khiển",
+		zh = "操作说明",
+	},
 	["hint_desktop_1"] = {
 		de = "WASD — Bewegung, Maus — Kamera (Klick fängt den Zeiger)",
 		en = "WASD — move, mouse — camera (click to capture cursor)",
@@ -709,7 +751,7 @@ local STRINGS = {
 	},
 	["hint_desktop_2"] = {
 		de = "LMB — Schlag. Klicke im Rhythmus: Hieb, Rückhand, Stich, schwerer Schwung",
-		en = "LMB — strike. Click in rhythm: slash, backslash, thrust, heavy swing",
+		en = "LMB — strike. Click in rhythm: slash, backhand, thrust, heavy swing",
 		es = "Clic izq. — golpe. Haz clic al ritmo: corte, revés, estocada, golpe pesado",
 		fr = "Clic gauche — coup. Cliquez en rythme : taille, revers, estoc, coup lourd",
 		it = "Clic sinistro — colpo. Clicca a ritmo: fendente, rovescio, stoccata, colpo pesante",
@@ -1196,6 +1238,20 @@ local STRINGS = {
 		tr = "Bloklandığında saldırgana elektrik şoku",
 		vi = "Giật điện kẻ tấn công khi đỡ",
 		zh = "格挡时电击攻击者",
+	},
+	["mode_brawl"] = {
+		de = "Massenkampf",
+		en = "Free-for-All",
+		es = "Todos contra todos",
+		fr = "Mêlée générale",
+		it = "Tutti contro tutti",
+		ja = "バトルロイヤル",
+		ko = "난투",
+		pt = "Todos contra todos",
+		ru = "Свалка",
+		tr = "Meydan Savaşı",
+		vi = "Hỗn chiến",
+		zh = "混战",
 	},
 	["mode_survival"] = {
 		de = "Überleben",
@@ -1897,6 +1953,34 @@ local STRINGS = {
 		vi = "Chặn %d%% sát thương phía trước",
 		zh = "格挡正面 %d%% 伤害",
 	},
+	["sound_off"] = {
+		de = "Ton: aus",
+		en = "Sound: off",
+		es = "Sonido: no",
+		fr = "Son : off",
+		it = "Audio: no",
+		ja = "サウンド: オフ",
+		ko = "소리: 꺼짐",
+		pt = "Som: desligado",
+		ru = "Звук: выкл",
+		tr = "Ses: kapalı",
+		vi = "Âm thanh: tắt",
+		zh = "声音：关",
+	},
+	["sound_on"] = {
+		de = "Ton: an",
+		en = "Sound: on",
+		es = "Sonido: sí",
+		fr = "Son : on",
+		it = "Audio: sì",
+		ja = "サウンド: オン",
+		ko = "소리: 켜짐",
+		pt = "Som: ligado",
+		ru = "Звук: вкл",
+		tr = "Ses: açık",
+		vi = "Âm thanh: bật",
+		zh = "声音：开",
+	},
 	["sparring_desc"] = {
 		de = "Gefahrloser Kampf gegen Plünderer. EP bei Sieg.",
 		en = "Safe fight with a raider. XP on victory.",
@@ -2022,6 +2106,20 @@ local STRINGS = {
 		tr = "Zırh",
 		vi = "Áo giáp",
 		zh = "防具",
+	},
+	["tab_challenges"] = {
+		de = "Herausforderungen",
+		en = "Challenges",
+		es = "Desafíos",
+		fr = "Défis",
+		it = "Sfide",
+		ja = "チャレンジ",
+		ko = "도전",
+		pt = "Desafios",
+		ru = "Испытания",
+		tr = "Meydan Okumalar",
+		vi = "Thử thách",
+		zh = "挑战",
 	},
 	["tab_melee"] = {
 		de = "Nahkampf",
@@ -2520,6 +2618,10 @@ function M.detect_language()
 						var pl = window.poki_sdk.getLanguage();
 						if (pl) res.push(pl);
 					}
+					if (window.PokiSDK && window.PokiSDK.getLanguage) {
+						var pl2 = window.PokiSDK.getLanguage();
+						if (pl2) res.push(pl2);
+					}
 					if (window.ysdk && window.ysdk.environment && window.ysdk.environment.i18n && window.ysdk.environment.i18n.lang) {
 						res.push(window.ysdk.environment.i18n.lang);
 					}
@@ -2621,12 +2723,23 @@ function M.t(key, ...)
 	end
 	local text = row[current_lang] or row["en"] or row["ru"] or key
 	if select("#", ...) > 0 then
-		return string.format(text, ...)
+		local ok, formatted = pcall(string.format, text, ...)
+		if ok then return formatted end
 	end
 	return text
 end
 
 M.get = M.t
+
+-- Used by the release checks to verify every key in every language.
+function M.all_keys()
+	local out = {}
+	for k in pairs(STRINGS) do
+		out[#out + 1] = k
+	end
+	table.sort(out)
+	return out
+end
 
 function M.weapon_title(id)
 	local key = WEAPON_KEYS[id]

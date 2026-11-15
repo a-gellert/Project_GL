@@ -1,3 +1,6 @@
+# LEGACY DATA (not used by the game): modules/i18n.lua is the source of truth.
+# Kept only because tools/build_i18n_runner.py references it; that generator is
+# disabled so it cannot overwrite the live dictionary.
 import json
 
 # Complete dictionary of strings for all 12 languages

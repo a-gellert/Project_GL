@@ -137,3 +137,8 @@ embedded_components {
   type: "sound"
   data: "sound: \"/assets/sounds/death.wav\"\n"
 }
+embedded_components {
+  id: "sfx_click"
+  type: "sound"
+  data: "sound: \"/assets/sounds/ui_click.wav\"\n"
+}

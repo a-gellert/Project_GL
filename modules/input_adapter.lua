@@ -62,13 +62,21 @@ function M.reset()
 end
 
 -- Best-effort touch device detection (HTML5 + native mobile).
+-- Touch-enabled laptops report maxTouchPoints > 0 but still use a fine mouse
+-- pointer, so HTML5 additionally requires a coarse primary pointer.
 function M.detect_mobile()
 	local info = sys.get_sys_info()
 	if info.system_name == "Android" or info.system_name == "iPhone OS" then
 		return true
 	end
 	if html5 then
-		local ok, res = pcall(html5.run, "(('ontouchstart' in window) || navigator.maxTouchPoints > 0) ? '1' : '0'")
+		local ok, res = pcall(html5.run, [[(function() {
+			try {
+				var touch = ('ontouchstart' in window) || (navigator.maxTouchPoints || 0) > 0;
+				var coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+				return (touch && coarse) ? '1' : '0';
+			} catch (e) { return '0'; }
+		})()]])
 		return ok and res == "1"
 	end
 	return false

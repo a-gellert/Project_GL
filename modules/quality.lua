@@ -9,7 +9,13 @@ local function detect_mobile()
 		return true
 	end
 	if html5 then
-		local ok, res = pcall(html5.run, "(('ontouchstart' in window) || navigator.maxTouchPoints > 0) ? '1' : '0'")
+		local ok, res = pcall(html5.run, [[(function() {
+			try {
+				var touch = ('ontouchstart' in window) || (navigator.maxTouchPoints || 0) > 0;
+				var coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+				return (touch && coarse) ? '1' : '0';
+			} catch (e) { return '0'; }
+		})()]])
 		return ok and res == "1"
 	end
 	return false

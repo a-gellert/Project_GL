@@ -3,6 +3,7 @@
 package.path = "./?.lua;" .. package.path
 
 local combat = require("modules.combat_system")
+local ai = require("modules.ai_brain")
 local stats = require("modules.stats_calculator")
 
 math.randomseed(7)
@@ -187,6 +188,25 @@ do
 	check(t.hp < before, "moving attack hits")
 	local hit = has_event(w, "hit")
 	check(hit and hit.speed_bonus and hit.speed_bonus > 1.0, "closing speed gives a damage bonus")
+end
+
+-- 10. AI closes the distance and lands an attack -------------------------------
+do
+	local w = make_world()
+	local p = make_attacker(w, 0, 0)
+	p.speed = 0
+	local e = make_target(w, 0, -5)
+	e.kind = "raider"
+	e.speed = 3.5
+	e.reach = 2.0
+	e.ai = nil
+	ai.init_unit(e, "melee")
+	for _ = 1, 400 do
+		ai.update(w, p, 0.02)
+		combat.step(w, 0.02)
+	end
+	check(p.hp < 100, "melee AI eventually hits the player")
+	check(e.x * e.x + e.z * e.z > 0, "AI unit moved")
 end
 
 if errors > 0 then

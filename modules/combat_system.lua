@@ -396,7 +396,7 @@ function M.release_aim(world, u, pitch)
 		return false
 	end
 	local vx, vy, vz = M.aim_velocity(u, pitch)
-	spawn_projectile(world, u, vx, vy, vz, u.secondary, { burn = u.secondary.kind == "ranged" and u.propane })
+	spawn_projectile(world, u, vx, vy, vz, u.secondary, { burn = u.propane })
 	u.ammo = u.ammo - 1
 	if u.secondary.kind == "ranged" and u.ammo <= 0 then
 		u.reload_t = u.secondary.reload / u.atk_rate
@@ -964,6 +964,13 @@ local function update_projectiles(world, dt)
 			else
 				land(p, u.x + p.ox, 0.05, u.z + p.oz)
 				p.stuck_unit = nil
+			end
+		elseif p.state == "loot" then
+			-- Old loot eventually frees its pooled dart instead of growing
+			-- forever during long survival runs.
+			if p.life > 30 then
+				p.state = "fade"
+				p.life = 0
 			end
 		elseif p.state == "fade" then
 			if p.life > 3 then

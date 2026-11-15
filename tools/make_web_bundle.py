@@ -1,56 +1,83 @@
 #!/usr/bin/env python3
-"""Assemble a Poki/HTML5 bundle from a Bob archive + wasm-web engine.
+"""Assemble the distributable HTML5/Poki folder from a Bob bundle.
+
+Bob with `--platform wasm-web ... resolve build bundle` produces a folder that
+already contains the correct Lua 5.1 archive, engine and loader. This script
+finds that folder, copies only the files a portal needs, and replaces the
+generated index.html with the branded template in tools/web/index.html.
 
 Usage:
-  python tools/make_web_bundle.py [archive_dir] [engine_dir] [out_dir]
-Defaults: build/verify2 build/wasm-web dist/web
+  python tools/make_web_bundle.py [bundle_dir] [out_dir]
+
+Defaults:
+  bundle_dir = dist/html5bundle
+  out_dir    = dist/web
 """
-import json
 import os
 import shutil
 import sys
+from pathlib import Path
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-ARCHIVE = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "build", "verify2")
-ENGINE = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, "build", "wasm-web")
-OUT = sys.argv[3] if len(sys.argv) > 3 else os.path.join(ROOT, "dist", "web")
-TEMPLATE = os.path.join(ROOT, "dist", "Project_GL")
+ROOT = Path(__file__).resolve().parent.parent
+BUNDLE = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "dist" / "html5bundle"
+OUT = Path(sys.argv[2]) if len(sys.argv) > 2 else ROOT / "dist" / "web"
+TEMPLATE = ROOT / "tools" / "web" / "index.html"
+FAVICON = ROOT / "tools" / "web" / "favicon.png"
 
-os.makedirs(os.path.join(OUT, "archive"), exist_ok=True)
-for name in ("index.html", "dmloader.js"):
-    shutil.copy2(os.path.join(TEMPLATE, name), os.path.join(OUT, name))
 
-shutil.copy2(os.path.join(ENGINE, "dmengine.wasm"), os.path.join(OUT, "Project_GL.wasm"))
-shutil.copy2(os.path.join(ENGINE, "dmengine.js"), os.path.join(OUT, "Project_GL_wasm.js"))
+def find_web_root(folder: Path) -> Path:
+    """Bob may write into <bundle>/<ProjectName>/ or directly into <bundle>."""
+    if (folder / "index.html").is_file() and (folder / "dmloader.js").is_file():
+        return folder
+    if folder.is_dir():
+        for entry in sorted(folder.iterdir()):
+            if entry.is_dir() and (entry / "index.html").is_file() and (entry / "dmloader.js").is_file():
+                return entry
+    raise SystemExit(f"No HTML5 bundle found under {folder}")
 
-# dmloader embeds the expected engine sizes; keep it in sync with the Bob build.
-wasm_size = os.path.getsize(os.path.join(OUT, "Project_GL.wasm"))
-wasmjs_size = os.path.getsize(os.path.join(OUT, "Project_GL_wasm.js"))
-loader_path = os.path.join(OUT, "dmloader.js")
-with open(loader_path, encoding="utf-8") as f:
-    loader = f.read()
-import re
-loader = re.sub(r"wasm_size:\s*\d+", f"wasm_size: {wasm_size}", loader)
-loader = re.sub(r"wasmjs_size:\s*\d+", f"wasmjs_size: {wasmjs_size}", loader)
-with open(loader_path, "w", encoding="utf-8") as f:
-    f.write(loader)
 
-pieces = [
-    ("game.projectc", "game0.projectc"),
-    ("game.arci", "game0.arci"),
-    ("game.arcd", "game0.arcd"),
-    ("game.dmanifest", "game0.dmanifest"),
-]
-content = []
-total = 0
-for src, dst in pieces:
-    s = os.path.join(ARCHIVE, src)
-    d = os.path.join(OUT, "archive", dst)
-    shutil.copy2(s, d)
-    size = os.path.getsize(d)
-    total += size
-    content.append({"name": src, "size": size, "pieces": [{"name": dst, "offset": 0}]})
+def main() -> None:
+    if not BUNDLE.exists():
+        raise SystemExit(f"Bundle folder does not exist: {BUNDLE}")
+    if not TEMPLATE.is_file():
+        raise SystemExit(f"HTML template missing: {TEMPLATE}")
 
-with open(os.path.join(OUT, "archive", "archive_files.json"), "w", encoding="utf-8") as f:
-    json.dump({"content": content, "total_size": total}, f, separators=(",", ":"))
-print("web bundle ->", OUT, "archive bytes", total)
+    src = find_web_root(BUNDLE)
+    wasm = sorted(src.glob("*.wasm"))
+    if not wasm:
+        raise SystemExit(f"No .wasm engine in {src}")
+    engine = wasm[0].stem
+    wasm_js = src / f"{engine}_wasm.js"
+    if not wasm_js.is_file():
+        raise SystemExit(f"Missing JS loader: {wasm_js}")
+
+    if OUT.exists():
+        shutil.rmtree(OUT)
+    (OUT / "archive").mkdir(parents=True)
+
+    shutil.copy2(src / "dmloader.js", OUT / "dmloader.js")
+    shutil.copy2(src / wasm[0].name, OUT / wasm[0].name)
+    shutil.copy2(wasm_js, OUT / wasm_js.name)
+
+    archive = src / "archive"
+    if not archive.is_dir():
+        raise SystemExit(f"Missing archive folder: {archive}")
+    for item in archive.iterdir():
+        if item.is_file():
+            shutil.copy2(item, OUT / "archive" / item.name)
+
+    template = TEMPLATE.read_text(encoding="utf-8").replace("__ENGINE__", engine)
+    (OUT / "index.html").write_text(template, encoding="utf-8")
+
+    if FAVICON.is_file():
+        shutil.copy2(FAVICON, OUT / "favicon.png")
+
+    total = sum(p.stat().st_size for p in OUT.rglob("*") if p.is_file())
+    print(f"web bundle -> {OUT}")
+    print(f"  engine: {engine}")
+    print(f"  files:  {sum(1 for p in OUT.rglob('*') if p.is_file())}")
+    print(f"  bytes:  {total}")
+
+
+if __name__ == "__main__":
+    main()

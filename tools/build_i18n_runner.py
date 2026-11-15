@@ -1,3 +1,10 @@
+raise SystemExit(
+    "LEGACY GENERATOR DISABLED: modules/i18n.lua is now the source of truth.\n"
+    "This old script would overwrite it with the outdated dictionary in\n"
+    "tools/build_i18n_data.py. Edit modules/i18n.lua and run\n"
+    "`python tools/update_font_chars.py` instead."
+)
+
 import json, os, struct
 
 from build_i18n_data import translations

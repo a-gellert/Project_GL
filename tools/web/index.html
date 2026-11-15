@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0, minimal-ui, shrink-to-fit=no, viewport-fit=cover">
+	<meta name="apple-mobile-web-app-capable" content="yes">
+	<meta name="mobile-web-app-capable" content="yes">
+	<meta name="theme-color" content="#2a1c12">
+	<link rel="preload" as="fetch" crossorigin href="archive/archive_files.json">
+	<link rel="preload" as="fetch" crossorigin href="__ENGINE___wasm.js">
+	<link rel="preload" as="fetch" crossorigin href="__ENGINE__.wasm">
+	<link rel="icon" type="image/png" href="favicon.png">
+	<title>Scrap Pit — Wasteland Arena</title>
+	<style>
+		html, body {
+			width: 100%;
+			height: 100%;
+			margin: 0;
+			padding: 0;
+			overflow: hidden;
+			overscroll-behavior: none;
+			background: #2a1c12;
+			color: #f6e9d0;
+			font-family: Impact, "Arial Black", "Segoe UI", sans-serif;
+			-webkit-tap-highlight-color: rgba(0, 0, 0, 0);
+			-webkit-touch-callout: none;
+			-webkit-user-select: none;
+			-khtml-user-select: none;
+			-moz-user-select: none;
+			-ms-user-select: none;
+			user-select: none;
+		}
+
+		body {
+			position: fixed;
+			top: 0;
+			left: 0;
+		}
+
+		.canvas-app-container {
+			position: absolute;
+			inset: 0;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			overflow: hidden;
+			background:
+				radial-gradient(ellipse at 50% 35%, rgba(226, 176, 108, 0.24), transparent 55%),
+				linear-gradient(160deg, #1b120c 0%, #3a2516 52%, #1a110b 100%);
+		}
+
+		#canvas-container {
+			position: relative;
+			width: 100%;
+			height: 100%;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			z-index: 2;
+		}
+
+		#canvas {
+			outline: none;
+			border: 0;
+			width: 100%;
+			max-height: 100%;
+			display: block;
+			touch-action: none;
+		}
+
+		canvas:focus, canvas:active {
+			outline: none;
+			border: 0;
+			-moz-outline-style: none;
+		}
+
+		#splash {
+			position: absolute;
+			inset: 0;
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
+			z-index: 1;
+			pointer-events: none;
+			text-align: center;
+			transition: opacity 0.45s ease;
+		}
+
+		#splash.hidden {
+			opacity: 0;
+		}
+
+		#splash .sun {
+			position: absolute;
+			width: min(58vw, 560px);
+			height: min(58vw, 560px);
+			border-radius: 50%;
+			background: radial-gradient(circle, rgba(255, 196, 104, 0.26), rgba(255, 152, 64, 0.06) 54%, transparent 70%);
+			filter: blur(2px);
+		}
+
+		#splash .title {
+			position: relative;
+			margin: 0;
+			font-size: clamp(44px, 9vw, 124px);
+			line-height: 0.9;
+			letter-spacing: 0.06em;
+			color: #ffd57a;
+			text-shadow: 0 6px 0 #6d3a17, 0 12px 34px rgba(0, 0, 0, 0.55);
+		}
+
+		#splash .subtitle {
+			position: relative;
+			margin-top: 18px;
+			font-family: "Segoe UI", Arial, sans-serif;
+			font-weight: 700;
+			font-size: clamp(12px, 1.5vw, 19px);
+			letter-spacing: 0.34em;
+			text-transform: uppercase;
+			color: #d8b98c;
+		}
+
+		#splash .tagline {
+			position: relative;
+			margin-top: 34px;
+			font-family: "Segoe UI", Arial, sans-serif;
+			font-size: 13px;
+			letter-spacing: 0.12em;
+			color: rgba(246, 233, 208, 0.55);
+			text-transform: uppercase;
+		}
+
+		.canvas-app-progress {
+			position: absolute;
+			left: 0;
+			right: 0;
+			bottom: 0;
+			height: 8px;
+			margin: 0;
+			background-color: rgba(12, 8, 5, 0.85);
+			z-index: 3;
+		}
+
+		.canvas-app-progress-bar {
+			height: 8px;
+			background: linear-gradient(90deg, #8a3d1c, #ffb54a);
+			transform-origin: left;
+			transform: scaleX(0);
+			transition: transform 0.25s ease;
+		}
+
+		#running-from-file-warning, #webgl-not-supported {
+			position: relative;
+			z-index: 4;
+			max-width: 680px;
+			margin: 3em;
+			padding: 28px 32px;
+			background: rgba(20, 13, 8, 0.94);
+			border: 1px solid rgba(255, 190, 100, 0.25);
+			border-radius: 8px;
+			font-family: "Segoe UI", Arial, sans-serif;
+			font-size: 16px;
+			line-height: 1.5;
+			color: #f6e9d0;
+		}
+
+		#running-from-file-warning h1, #webgl-not-supported h1 {
+			margin-top: 0;
+			color: #ffd57a;
+			font-size: 24px;
+		}
+
+		#running-from-file-warning a, #webgl-not-supported a {
+			color: #ffb54a;
+		}
+
+		@media (max-width: 700px) {
+			#splash .tagline { display: none; }
+		}
+	</style>
+	<link rel="dns-prefetch" href="//api.poki.com">
+	<link rel="dns-prefetch" href="//a.poki-cdn.com">
+	<script defer src="https://game-cdn.poki.com/scripts/v2/poki-sdk.js" onload="poki_sdk_loaded()"></script>
+</head>
+<body>
+	<div id="app-container" class="canvas-app-container">
+		<div id="splash">
+			<div class="sun"></div>
+			<h1 class="title">SCRAP PIT</h1>
+			<div class="subtitle">Wasteland Arena</div>
+			<div class="tagline" id="splash-tagline">Survive the crowd. Take the crown.</div>
+		</div>
+
+		<div id="running-from-file-warning" style="display: none;">
+			<h1>Run from a web server</h1>
+			<p>This HTML5 build must be served over HTTP(S), not opened directly from disk. Start a small local web server in this folder, or upload the bundle to Poki.</p>
+		</div>
+
+		<div id="webgl-not-supported" style="display: none;">
+			<h1>WebGL is not available</h1>
+			<p>Your browser or GPU driver does not support WebGL. Try a current version of Chrome, Firefox, Edge or Safari.</p>
+		</div>
+
+		<div id="canvas-container" class="canvas-app-canvas-container">
+			<canvas id="canvas" class="canvas-app-canvas" tabindex="1" width="1920" height="1080"></canvas>
+		</div>
+	</div>
+
+	<script>
+		if (typeof globalThis === "undefined") {
+			window.globalThis = window;
+		}
+	</script>
+	<script id="engine-loader" type="text/javascript" src="dmloader.js"></script>
+	<script id="engine-setup" type="text/javascript">
+		// Optional custom start parameters can be provided here.
+	</script>
+	<script id="engine-start" type="text/javascript">
+		var splash = document.getElementById("splash");
+
+		function hideSplash() {
+			if (splash && !splash.classList.contains("hidden")) {
+				splash.classList.add("hidden");
+				window.setTimeout(function() {
+					if (splash && splash.parentNode) splash.parentNode.removeChild(splash);
+				}, 600);
+			}
+		}
+
+		var runningFromFileWarning = document.getElementById("running-from-file-warning");
+		if (window.location.protocol === "file:") {
+			runningFromFileWarning.style.display = "block";
+			splash.style.display = "none";
+		}
+		else {
+			var supported = (function() {
+				try {
+					var c = document.createElement("canvas");
+					return !!(window.WebGLRenderingContext && (c.getContext("webgl2") || c.getContext("webgl")));
+				} catch (e) { return false; }
+			})();
+			if (!supported) {
+				document.getElementById("webgl-not-supported").style.display = "block";
+				splash.style.display = "none";
+			}
+			else {
+				EngineLoader.load("canvas", "__ENGINE__");
+			}
+		}
+	</script>
+	<script id="poki-sdk-setup" type="text/javascript">
+		var isWasmLoaded = false;
+		var isPokiSDKInited = false;
+		var isLoadFinished = false;
+		var progressDone = false;
+		var pokiInitStarted = false;
+		var gameStarted = false;
+
+		var runFunc = function() {
+			if (isPokiSDKInited && isWasmLoaded && !gameStarted) {
+				gameStarted = true;
+				Module.runApp("canvas");
+			}
+		};
+
+		Module["onRuntimeInitialized"] = function() {
+			isWasmLoaded = true;
+			// The archive may reach 100% before the wasm module is ready;
+			// only report "finished" once both are done.
+			reportLoadingFinished();
+			runFunc();
+		};
+
+		function reportLoadingFinished(force) {
+			progressDone = true;
+			if (isLoadFinished) {
+				hideSplash();
+				return;
+			}
+			if ((!isWasmLoaded || !isPokiSDKInited) && !force) return;
+			if (window.PokiSDK && PokiSDK.gameLoadingFinished) {
+				isLoadFinished = true;
+				PokiSDK.gameLoadingFinished();
+			}
+			hideSplash();
+		}
+
+		// The dmloader reports 0..100; keep Poki's loading bar in sync even if
+		// the SDK script is blocked or slow to load.
+		if (window.Progress && Progress.addListener) {
+			Progress.addListener(function(percentage) {
+				if (window.PokiSDK && PokiSDK.gameLoadingProgress && !isLoadFinished) {
+					PokiSDK.gameLoadingProgress({ percentageDone: Math.min(percentage, 100) / 100 });
+				}
+				if (percentage >= 100) reportLoadingFinished();
+			});
+		}
+
+		function poki_sdk_loaded() {
+			if (pokiInitStarted) return;
+			pokiInitStarted = true;
+			if (!window.PokiSDK || !PokiSDK.init) {
+				isPokiSDKInited = true;
+				reportLoadingFinished();
+				runFunc();
+				return;
+			}
+			PokiSDK.init().then(function() {
+				isPokiSDKInited = true;
+				// The engine may have finished loading before the SDK script
+				// resolved. Replay the final progress state so Poki sees it.
+				if (progressDone && PokiSDK.gameLoadingProgress) {
+					PokiSDK.gameLoadingProgress({ percentageDone: 1 });
+				}
+				reportLoadingFinished();
+				runFunc();
+			}, function() {
+				isPokiSDKInited = true;
+				reportLoadingFinished();
+				runFunc();
+			});
+		}
+
+		// Off-portal or blocked SDK: do not leave the game waiting forever.
+		// The script timeout is short; a present SDK is given time to finish
+		// init (consent/ad network) before the game starts without it.
+		window.setTimeout(function() {
+			if (!pokiInitStarted) poki_sdk_loaded();
+		}, 6000);
+		window.setTimeout(function() {
+			if (!isPokiSDKInited) {
+				isPokiSDKInited = true;
+				reportLoadingFinished(true);
+				runFunc();
+			}
+		}, 30000);
+		window.setTimeout(function() {
+			if (!progressDone) reportLoadingFinished(true);
+		}, 60000);
+	</script>
+</body>
+</html>

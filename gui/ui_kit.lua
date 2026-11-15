@@ -1,9 +1,22 @@
 -- Tiny builder for code-created GUI nodes, wired to Druid components.
 -- Nodes are created at runtime so the .gui files stay minimal; Druid gives
 -- buttons, texts, progress bars, blockers and the back handler on top of them.
+local profile = require("modules.profile")
+
 local M = {}
 
 M.FONT = "bold"
+
+-- Set by each GUI script to the sound component URL of its collection, e.g.
+-- "camp#sfx_click". Kept optional so the UI kit can be used in tests/headless.
+M.click_url = nil
+
+local function play_click()
+	if not M.click_url or not sound then return end
+	local settings = profile.data and profile.data.settings
+	if settings and settings.sound == false then return end
+	pcall(sound.play, M.click_url, { gain = 0.55 })
+end
 
 M.colors = {
 	panel = vmath.vector4(0.10, 0.08, 0.07, 0.92),
@@ -93,6 +106,7 @@ function M.button(druid, parent, x, y, w, h, label, color, callback, text_scale)
 	local box = M.panel(parent, x, y, w, h, color or M.colors.button)
 	local txt = M.text(box, 0, 0, label, text_scale or 0.8, M.colors.text, w - 16, h - 8)
 	local btn = druid:new_button(box, function(self)
+		play_click()
 		callback(self)
 	end)
 	return { button = btn, node = box, label = txt }

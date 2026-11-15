@@ -39,6 +39,12 @@ local function notify_ad_start()
 end
 
 local function notify_ad_end()
+	if not is_ad_active then
+		-- Poki may resolve without a START event in edge cases; make sure the
+		-- audio is not left muted.
+		set_audio_muted(false)
+		return
+	end
 	is_ad_active = false
 	set_audio_muted(false)
 	for _, fn in ipairs(listeners.on_end) do
@@ -114,6 +120,19 @@ function M.interstitial(callback)
 	end
 
 	local resolved = false
+	local function finish()
+		if resolved then return end
+		resolved = true
+		notify_ad_end()
+		callback()
+	end
+	-- Safety net: a lost SDK callback must not soft-lock the camp gate.
+	timer.delay(45, false, function()
+		if not resolved then
+			log("commercial_break: timeout, resuming")
+			finish()
+		end
+	end)
 	poki_sdk.commercial_break(function(self_or_status, status)
 		local s = status or self_or_status
 		log("commercial_break status:", s)
@@ -123,11 +142,7 @@ function M.interstitial(callback)
 			notify_ad_start()
 		elseif s == poki_sdk.COMMERCIAL_BREAK_SUCCESS then
 			log("commercial_break: AD SUCCESS/RESOLVED -> audio unmuted")
-			notify_ad_end()
-			if not resolved then
-				resolved = true
-				callback()
-			end
+			finish()
 		end
 	end)
 end
@@ -157,6 +172,20 @@ function M.rewarded(callback, size)
 	end
 
 	local resolved = false
+	local function finish(rewarded)
+		if resolved then return end
+		resolved = true
+		notify_ad_end()
+		callback(rewarded)
+	end
+	-- Safety net for a dropped SDK callback: deny the reward instead of
+	-- leaving the defeat/results window waiting forever.
+	timer.delay(60, false, function()
+		if not resolved then
+			log("rewarded_break: timeout, no reward")
+			finish(false)
+		end
+	end)
 	poki_sdk.rewarded_break(size, function(self_or_status, status)
 		local s = status or self_or_status
 		log("rewarded_break status:", s)
@@ -166,18 +195,10 @@ function M.rewarded(callback, size)
 			notify_ad_start()
 		elseif s == poki_sdk.REWARDED_BREAK_SUCCESS then
 			log("rewarded_break: AD SUCCESS -> reward granted!")
-			notify_ad_end()
-			if not resolved then
-				resolved = true
-				callback(true)
-			end
+			finish(true)
 		elseif s == poki_sdk.REWARDED_BREAK_ERROR then
 			log("rewarded_break: AD ERROR / DISMISSED -> no reward.")
-			notify_ad_end()
-			if not resolved then
-				resolved = true
-				callback(false)
-			end
+			finish(false)
 		end
 	end)
 end

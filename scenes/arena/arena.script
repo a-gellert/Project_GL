@@ -233,7 +233,7 @@ local function make_player(self)
 		attacks = weapons_db.melee_profile(melee),
 		bleed_chance = (melee.bleed_chance or 0) + (profile.has_mod("barbed_wire") and 0.25 or 0),
 		shield = shield and { block = shield.block } or nil,
-		shock_on_block = shield ~= nil and profile.has_mod("battery"),
+		shock_on_block = profile.has_mod("battery"),
 		secondary = sec, ammo = sec.ammo, ammo_max = sec.ammo,
 		ranged_mult = 1 + profile.upgrade_level(d.secondary) * weapons_db.UPGRADE_DAMAGE,
 		propane = profile.has_mod("propane"),
@@ -365,6 +365,7 @@ local function grant_trophy(self)
 			p.heavy_type = w.heavy_type or w.damage_type or "cut"
 			p.weight = w.weight or 1
 			p.attacks = weapons_db.melee_profile(w)
+			p.bleed_chance = (w.bleed_chance or 0) + (profile.has_mod("barbed_wire") and 0.25 or 0)
 			builder.set_weapon_visual(p.view, id)
 			return i18n.weapon_title(id)
 		end
@@ -897,6 +898,7 @@ local function update_hud(self)
 	hud.low_hp = p.hp < p.max_hp * 0.3
 	hud.melee_enabled = p.melee_enabled ~= false
 	hud.throw_enabled = p.throw_enabled ~= false and p.secondary ~= nil
+		and (p.ammo or 0) > 0 and (p.reload_t or 0) <= 0
 	hud.has_shield = p.shield ~= nil
 	hud.guarding = p.state == "block"
 	hud.guard_broken = p.guard_broken == true
@@ -971,6 +973,10 @@ local function revive(self)
 	p.hp = p.max_hp
 	p.stamina = p.max_stamina
 	p.guard_broken = false
+	p.blockstun = 0
+	p.bleed_t, p.burn_t, p.dot_tick = 0, 0, 0
+	p.hit_done = true
+	p.queued = false
 	combat.set_state(p, "idle")
 	gs.hud.window = nil
 	gs.hud.can_revive = false
@@ -1010,6 +1016,9 @@ local function handle_requests(self)
 				self.paused = false
 				gs.hud.window = nil
 				ads.gameplay_start()
+				if not input.is_mobile and window.set_mouse_lock then
+					window.set_mouse_lock(true)
+				end
 			end
 		elseif name == "surrender" then
 			self.paused = false
@@ -1114,6 +1123,14 @@ function init(self)
 	make_player(self)
 	if self.mode.rules then self.mode.rules(self) end
 	combat.refresh_guard(self.player)
+	-- Challenge loadouts can grant items that are not in the saved profile;
+	-- keep the visual in sync with the actual combat stats.
+	if self.player.shield and not profile.data.shield then
+		builder.set_slot(self.player.view, "shield", "shield_round")
+	end
+	if self.player.secondary and self.player.secondary.kind == "throw" then
+		builder.set_slot(self.player.view, "back", "back_quiver")
+	end
 
 	self.phase = "intro"
 	self.intro_timer = self.match.first and 1.2 or 0.8

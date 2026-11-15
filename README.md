@@ -22,6 +22,10 @@ objects, and a small WebAssembly bundle.
   throw, ballistic projectiles, bleed/burn.
 - **Progression** — XP/levels, scrap + gears, weapon upgrades, mods, armor
   tiers, trophies, persistent profile (localStorage on HTML5).
+- **Localization** — 12 languages (EN, RU, ES, PT, DE, FR, IT, TR, VI, JA, ZH,
+  KO) with automatic detection, an in-game picker, and a DF font whose glyph
+  set is generated from the dictionary.
+- **Settings** — persistent sound on/off, controls reference, pause menu.
 - **Poki SDK** — gameplay_start/stop, interstitial, rewarded revive / x2 scrap,
   `measure` analytics, desktop mock mode.
 - **Juice** — weapon arcs, directional blood, sparks, dust shockwaves, camera
@@ -85,9 +89,14 @@ tools/
   blender/rig_shieldwall.py    rigs/animates the Shieldwall templates -> characters.glb
   gen_character_collection.py  regenerates the character collection
   make_sfx.py                  procedural WAV SFX
-  make_web_bundle.py           assembles a runnable HTML5/Poki bundle
-  test_content.lua             pure-Lua content integrity test
+  make_web_bundle.py           assembles the branded HTML5/Poki folder
+  update_font_chars.py         syncs the DF font glyph set with i18n strings
+  build_web.ps1                one-command release build (tests + wasm + zip)
   validate.ps1                 syntax + content checks, optional Bob build
+  test_content.lua             pure-Lua content integrity test
+  test_combat.lua              pure-Lua combat mechanics test
+  test_i18n.lua                localization completeness test
+  web/index.html               branded HTML5 loading page
 ```
 
 ## Adding content
@@ -110,6 +119,10 @@ local WEAPONS = {
 Adding an enemy is one entry in `data/enemies_db.lua` plus a preset in
 `npc_presets.lua`. Adding a new mode is one table in `data/modes.lua` with the
 hooks `total/round/start/update/on_kill/reward/rules`; no arena edits required.
+
+Every player-facing title lives in `modules/i18n.lua`. After adding strings,
+run `python tools/update_font_chars.py` so the DF font atlas includes any new
+glyphs (the release build and `tools/validate.ps1` enforce this).
 
 ## Asset pipeline
 
@@ -168,16 +181,46 @@ with baked `COLOR_0` vertex colours — one draw call per module.
 
 ## Web optimisation
 
-- No textures, no skeleton, no animation clips; animation is procedural.
+- No textures; one shared skinned character collection with baked vertex
+  colours and six body archetypes reused for every enemy and NPC.
 - Object pools sized by `modules/quality.lua` (16/24/40 on mobile, 20/32/64
   on desktop); distant characters animate every other frame.
 - Arena environment is ~70 merged modules instead of ~200 primitive game
   objects; the floor and crowd are single meshes.
 - `.defignore` removes concept art, Blender files and tools from the bundle.
 - `wasm_streaming = 1`, `scale_mode = stretch` in `game.project`.
-- SFX are tiny mono WAVs (2–26 KB).
+- SFX are tiny mono WAVs (2–26 KB); the whole release archive is ~1.6 MB.
 
 ## Build & run
+
+### Release HTML5 / Poki build (recommended)
+
+```bash
+# checks + wasm-web engine + content archive + branded dist/web + zip
+powershell -ExecutionPolicy Bypass -File tools/build_web.ps1
+```
+
+Outputs:
+
+- `dist/web/` — upload this folder to Poki (or any static host);
+- `dist/scrap_pit_html5.zip` — the same bundle as a portal-ready ZIP;
+- `dist/html5bundle/` — raw Bob output, useful for debugging.
+
+`tools/build_web.ps1` locates the Defold editor's Java, Bob jar and `python`
+automatically. `-Debug` builds an unoptimised engine, `-SkipTests` skips the
+Lua checks and `-NoZip` skips the ZIP step.
+
+The first build needs network access: Bob downloads the pinned dependencies
+and asks the Defold build server to compile the wasm engine with the Poki
+native extension. Subsequent builds reuse the local cache.
+
+> **Important:** HTML5 archives are **not** interchangeable with desktop
+> archives. Lua is compiled differently for the wasm engine, so the archive
+> must be produced by the same `--platform wasm-web` Bob invocation (or by
+> `Defold → Project → Build → HTML5`). A desktop `game.arcd` in a web bundle
+> fails at boot with `bad header in precompiled chunk`.
+
+### Desktop / editor
 
 Use the Defold editor, or Bob directly:
 
@@ -186,30 +229,49 @@ Use the Defold editor, or Bob directly:
 java -cp <defold>/packages/defold-<sha>.jar com.dynamo.bob.Bob \
   --root . --platform x86_64-win32 --variant debug --archive \
   --output build/verify
-
-# HTML5 / Poki: build the wasm-web engine/archive, then assemble the bundle
-java -cp <defold>/packages/defold-<sha>.jar com.dynamo.bob.Bob \
-  --root . --platform wasm-web --variant release --archive
-python tools/make_web_bundle.py build/verify4 build/wasm-web dist/web
 ```
 
-The generated WebGL build is written to `dist/web` (Poki-compatible), with
-`dist/Project_GL` kept as the previous template bundle.
+### Manual HTML5 bundle
+
+```bash
+java -cp <defold>/packages/defold-<sha>.jar com.dynamo.bob.Bob \
+  --root . --platform wasm-web --architectures wasm-web --variant release \
+  --archive --output build/web-build --bundle-output dist/html5bundle \
+  resolve build bundle
+
+python tools/make_web_bundle.py dist/html5bundle dist/web
+```
 
 ## Checks
 
 ```bash
 # Lua syntax + content cross-references (weapons -> meshes, presets -> items,
-# arena waves -> enemies, modes -> handlers)
+# arena waves -> enemies, modes -> handlers), combat + i18n tests, and a
+# check that every localized glyph is present in the DF font.
 powershell -ExecutionPolicy Bypass -File tools/validate.ps1
 
 # ...and run a Bob build too
 powershell -ExecutionPolicy Bypass -File tools/validate.ps1 -Build
+
+# Add glyphs for new translations to assets/fonts/game_font.font
+python tools/update_font_chars.py
 ```
 
 ## Notes
 
 - 1920×1080 reference resolution, GUI anchored; touch controls appear when a
-  touch device is detected.
+  coarse-pointer touch device is detected (touch laptops keep the desktop UI).
 - Save version is `1`; `profile.lua` merges defaults so new fields are safe.
 - Poki debug logging is off by default; call `ads.set_debug(true)` locally.
+- `game.project` title/version are release metadata: **Scrap Pit 1.0.0**.
+
+## Release checklist
+
+1. `powershell -ExecutionPolicy Bypass -File tools/build_web.ps1`
+2. Open `dist/web/index.html` through a local HTTP server and confirm:
+   - the branded loading screen appears, then the camp/arena;
+   - `PokiSDK.gameLoadingFinished` fires once (console);
+   - combat, shop, run restart and all 12 languages work;
+   - the browser console has no `DEFOLD:ERROR` lines.
+3. Upload `dist/scrap_pit_html5.zip` to the Poki developer dashboard.
+4. Bump `version` in `game.project` for the next release.

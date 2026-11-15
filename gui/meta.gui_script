@@ -35,6 +35,14 @@ local POPUP_W, POPUP_H = 1240, 820
 local ROW_H = 96
 local STICK_RADIUS = 120
 
+local HELP_KEYS_DESKTOP = {
+	"hint_desktop_1", "hint_desktop_2", "hint_desktop_3",
+	"hint_desktop_4", "hint_desktop_5", "hint_desktop_6",
+}
+local HELP_KEYS_MOBILE = {
+	"hint_mobile_1", "hint_mobile_2", "hint_mobile_3", "hint_mobile_4", "hint_mobile_5",
+}
+
 local open_popup
 
 -- Helpers ---------------------------------------------------------------------------
@@ -64,12 +72,12 @@ local function price_label(scrap, gears)
 end
 
 -- Row: title + description on the left, an action button on the right.
-local function add_row(self, m, index, title, desc, button_label, enabled, on_click, button_color)
-	local top = POPUP_H / 2 - 150
+local function add_row(self, m, index, title, desc, button_label, enabled, on_click, button_color, top)
+	top = top or (POPUP_H / 2 - 150)
 	local y = top - (index - 1) * (ROW_H + 10)
 	ui.panel(m.panel, 0, y, POPUP_W - 60, ROW_H, ui.colors.panel_light)
 	ui.text(m.panel, -POPUP_W / 2 + 60, y + 18, title, 0.68, ui.colors.text, 700, 44, gui.PIVOT_W)
-	ui.text(m.panel, -POPUP_W / 2 + 60, y - 22, desc or "", 0.5, ui.colors.text_dim, 760, 36, gui.PIVOT_W)
+	ui.multiline(m.panel, -POPUP_W / 2 + 60, y - 20, desc or "", 0.46, ui.colors.text_dim, 760, 44, gui.PIVOT_W)
 	if button_label then
 		local b = ui.modal_button(self.druid, m, nil, POPUP_W / 2 - 200, y, 300, 72, button_label,
 			button_color or ui.colors.button, on_click, 0.55)
@@ -254,35 +262,85 @@ local function build_merchant(self, m, tab)
 	end
 end
 
-local function build_gate(self, m)
+local function gate_tabs()
+	return {
+		{ id = "tournament", title = i18n.t("mode_tournament") },
+		{ id = "survival", title = i18n.t("mode_survival") },
+		{ id = "arena", title = i18n.t("mode_brawl") },
+		{ id = "challenges", title = i18n.t("tab_challenges") },
+	}
+end
+
+local function build_gate(self, m, tab)
+	tab = tab or "tournament"
+	add_tabs(self, m, gate_tabs(), tab, function(id)
+		open_popup(self, "gate", id)
+	end)
 	local d = profile.data
-	ui.text(m.panel, 0, POPUP_H / 2 - 105, i18n.t("wasteland_xp", d.total_xp), 0.6, ui.colors.text, 900, 40)
-	local idx = 1.5
+	local row_top = POPUP_H / 2 - 210
+
+	if tab == "challenges" then
+		local idx = 1
+		for _, ch_id in ipairs(arenas_db.challenge_order) do
+			local ch_title = i18n.challenge_title(ch_id)
+			local ch_desc = i18n.challenge_desc(ch_id)
+			local ch = arenas_db.challenges[ch_id]
+			add_row(self, m, idx, i18n.t("challenge_prefix", ch_title),
+				ch_desc .. "  " .. i18n.t("challenge_reward", ch.reward_gears),
+				i18n.t("btn_start"), true, function()
+					start_match(self, { mode = "challenge", arena = 1, challenge = ch_id })
+				end, ui.colors.button_green, row_top)
+			idx = idx + 1
+		end
+		return
+	end
+
+	local mode, label, color, desc_key
+	if tab == "survival" then
+		mode, label, color, desc_key = "survival", i18n.t("mode_survival"), ui.colors.button_blue, "desc_survival"
+	elseif tab == "arena" then
+		mode, label, color, desc_key = "arena", i18n.t("mode_brawl"), ui.colors.button_blue, "desc_brawl"
+	else
+		mode, label, color, desc_key = "tournament", i18n.t("mode_tournament"), ui.colors.button, "tournament_desc"
+	end
+
 	for i, a in ipairs(arenas_db.arenas) do
 		local unlocked = arenas_db.is_unlocked(i, d.total_xp)
-		local desc = unlocked and i18n.t("tournament_desc", a.win_credits)
-			or i18n.t("locked_xp", a.required_xp)
-		add_row(self, m, idx, i18n.arena_title(i), desc, i18n.t("mode_tournament"), unlocked, function()
-			start_match(self, { mode = "tournament", arena = i })
-		end, ui.colors.button)
-		local top = POPUP_H / 2 - 150
-		local y = top - (idx - 1) * (ROW_H + 10)
-		local b = ui.modal_button(self.druid, m, nil, POPUP_W / 2 - 520, y, 280, 72, i18n.t("mode_survival"), ui.colors.button_blue, function()
-			start_match(self, { mode = "survival", arena = i })
-		end, 0.55)
-		ui.set_button_enabled(b, unlocked, ui.colors.button_blue)
-		idx = idx + 1
+		local desc = unlocked and i18n.t(desc_key, a.win_credits) or i18n.t("locked_xp", a.required_xp)
+		add_row(self, m, i, i18n.arena_title(i), desc, label, unlocked, function()
+			start_match(self, { mode = mode, arena = i })
+		end, color, row_top)
 	end
-	for _, ch_id in ipairs(arenas_db.challenge_order) do
-		local ch_title = i18n.challenge_title(ch_id)
-		local ch_desc = i18n.challenge_desc(ch_id)
-		local ch = arenas_db.challenges[ch_id]
-		add_row(self, m, idx, i18n.t("challenge_prefix", ch_title), ch_desc .. "  " .. i18n.t("challenge_reward", ch.reward_gears),
-			i18n.t("btn_start"), true, function()
-				start_match(self, { mode = "challenge", arena = 1, challenge = ch_id })
-			end, ui.colors.button_green)
-		idx = idx + 1
+end
+
+-- Language picker: a grid of all 12 supported locales.
+local function build_language(self, m)
+	local current = i18n.get_language()
+	local cols, bw, bh, gx, gy = 3, 320, 72, 18, 14
+	local x0 = -((cols - 1) * (bw + gx)) / 2
+	local y0 = 190
+	for i, lang in ipairs(i18n.LANGUAGES) do
+		local col = (i - 1) % cols
+		local row = math.floor((i - 1) / cols)
+		local color = lang.id == current and ui.colors.button_green or ui.colors.button_gray
+		ui.modal_button(self.druid, m, nil, x0 + col * (bw + gx), y0 - row * (bh + gy),
+			bw, bh, lang.short .. "   " .. lang.name, color, function()
+				i18n.set_language(lang.id, true)
+				self.refresh_top = true
+				self.current_interact_id = nil
+				open_popup(self, nil)
+			end, 0.58)
 	end
+end
+
+-- Controls reference, reusing the localized first-match hints.
+local function build_help(self, m)
+	local keys = input.is_mobile and HELP_KEYS_MOBILE or HELP_KEYS_DESKTOP
+	local lines = {}
+	for _, key in ipairs(keys) do
+		lines[#lines + 1] = "• " .. i18n.t(key)
+	end
+	ui.multiline(m.panel, 0, -10, table.concat(lines, "\n\n"), 0.52, ui.colors.text, POPUP_W - 140, 470)
 end
 
 -- Mobile controls ----------------------------------------------------------------
@@ -384,6 +442,8 @@ local function get_popup_title(kind)
 	elseif kind == "blacksmith" then return i18n.t("npc_blacksmith")
 	elseif kind == "merchant" then return i18n.t("npc_merchant")
 	elseif kind == "gate" then return i18n.t("gate_title")
+	elseif kind == "language" then return i18n.t("language")
+	elseif kind == "help" then return i18n.t("help")
 	end
 	return ""
 end
@@ -393,6 +453,8 @@ local POPUPS = {
 	blacksmith = { build = build_blacksmith },
 	merchant = { build = build_merchant },
 	gate = { build = build_gate },
+	language = { build = build_language },
+	help = { build = build_help },
 }
 
 open_popup = function(self, kind, arg)
@@ -433,26 +495,40 @@ local function refresh_top(self)
 	if self.lang_label then
 		gui.set_text(self.lang_label, i18n.get_language():upper())
 	end
+	if self.sound_label then
+		local on = not (d.settings and d.settings.sound == false)
+		gui.set_text(self.sound_label, i18n.t(on and "sound_on" or "sound_off"))
+	end
 end
 
 local function create_ui(self)
 	local tl = ui.anchor(0, 1080, gui.ANCHOR_LEFT, gui.ANCHOR_TOP)
-	ui.panel(tl, 24, -70, 1180, 100, vmath.vector4(0, 0, 0, 0.45), gui.PIVOT_W)
+	ui.panel(tl, 24, -70, 1700, 100, vmath.vector4(0, 0, 0, 0.45), gui.PIVOT_W)
 	self.level_text = self.druid:new_text(ui.text(tl, 50, -70, "", 0.8, ui.colors.gold, 170, 50, gui.PIVOT_W), "")
 	self.xp_bar = ui.bar(self.druid, tl, 220, -70, 260, 22, ui.colors.xp)
 	self.scrap_text = self.druid:new_text(ui.text(tl, 510, -70, "", 0.65, ui.colors.text, 260, 50, gui.PIVOT_W), "")
 	self.gears_text = self.druid:new_text(ui.text(tl, 760, -70, "", 0.65, ui.colors.text, 230, 50, gui.PIVOT_W), "")
 	self.points_text = self.druid:new_text(ui.text(tl, 990, -70, "", 0.55, ui.colors.stamina, 220, 50, gui.PIVOT_W), "")
 
-	local lang_btn = ui.button(self.druid, tl, 1280, -70, 110, 60, i18n.get_language():upper(), ui.colors.button_gray, function()
-		local next_lang = i18n.cycle_language()
-		refresh_top(self)
-		if self.popup_kind then
-			open_popup(self, self.popup_kind, self.popup_arg)
-		end
-		self.current_interact_id = nil -- force refresh of interact button text
+	local lang_btn = ui.button(self.druid, tl, 1280, -70, 120, 60, i18n.get_language():upper(), ui.colors.button_gray, function()
+		open_popup(self, "language")
 	end, 0.6)
 	self.lang_label = lang_btn.label
+
+	local sound_btn = ui.button(self.druid, tl, 1430, -70, 180, 60,
+		i18n.t((profile.data.settings or {}).sound ~= false and "sound_on" or "sound_off"),
+		ui.colors.button_gray, function()
+			local settings = profile.data.settings or {}
+			settings.sound = not (settings.sound ~= false)
+			profile.data.settings = settings
+			profile.save()
+			refresh_top(self)
+		end, 0.48)
+	self.sound_label = sound_btn.label
+
+	ui.button(self.druid, tl, 1600, -70, 80, 60, "?", ui.colors.button_gray, function()
+		open_popup(self, "help")
+	end, 0.7)
 
 	local bottom = ui.anchor(960, 0, nil, gui.ANCHOR_BOTTOM)
 	self.bottom = bottom
@@ -489,6 +565,7 @@ end
 
 function init(self)
 	msg.post(".", "acquire_input_focus")
+	ui.click_url = "camp#sfx_click"
 	self.druid = druid.new(self)
 	self.druid:new_back_handler(function()
 		if self.popup_kind then open_popup(self, nil) end

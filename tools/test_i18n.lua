@@ -115,6 +115,57 @@ for _, lang in ipairs(i18n.LANGUAGES) do
 	end
 end
 
+-- 5. Every string key must be present in every language (no silent EN fallback).
+local all_keys = i18n.all_keys()
+check(#all_keys > 150, "i18n key table looks incomplete")
+for _, lang in ipairs(i18n.LANGUAGES) do
+	i18n.set_language(lang.id, false)
+	for _, k in ipairs(all_keys) do
+		local str = i18n.t(k)
+		check(type(str) == "string" and str ~= "" and str ~= k,
+			string.format("Untranslated key '%s' for lang '%s'", k, lang.id))
+	end
+end
+
+-- 6. Content titles must resolve through i18n instead of showing raw ids.
+local weapons = require("data.weapons_db")
+local armor = require("data.armor_db")
+local arenas = require("data.arenas_db")
+local presets = require("data.npc_presets")
+for _, lang in ipairs(i18n.LANGUAGES) do
+	i18n.set_language(lang.id, false)
+	for _, id in ipairs(weapons.melee_order) do
+		check(i18n.weapon_title(id) ~= id, "missing weapon title: " .. id .. " (" .. lang.id .. ")")
+	end
+	for _, id in ipairs(weapons.secondary_order) do
+		check(i18n.weapon_title(id) ~= id, "missing secondary title: " .. id .. " (" .. lang.id .. ")")
+	end
+	for _, id in ipairs(weapons.shield_order) do
+		check(i18n.shield_title(id) ~= id, "missing shield title: " .. id .. " (" .. lang.id .. ")")
+	end
+	for _, id in ipairs(weapons.mod_order) do
+		check(i18n.mod_title(id) ~= id, "missing mod title: " .. id .. " (" .. lang.id .. ")")
+		check(i18n.mod_desc(id) ~= id, "missing mod description: " .. id .. " (" .. lang.id .. ")")
+	end
+	for _, id in ipairs(armor.order) do
+		check(i18n.armor_title(id) ~= id, "missing armor title: " .. id .. " (" .. lang.id .. ")")
+	end
+	for i in ipairs(arenas.arenas) do
+		check(i18n.arena_title(i) ~= tostring(i), "missing arena title: " .. i .. " (" .. lang.id .. ")")
+	end
+	for _, id in ipairs(arenas.challenge_order) do
+		check(i18n.challenge_title(id) ~= id, "missing challenge title: " .. id .. " (" .. lang.id .. ")")
+		check(i18n.challenge_desc(id) ~= id, "missing challenge description: " .. id .. " (" .. lang.id .. ")")
+	end
+	for _, r in ipairs(arenas.series) do
+		check(type(r.title_key) == "string" and i18n.t(r.title_key) ~= r.title_key,
+			"missing series title: " .. tostring(r.title_key) .. " (" .. lang.id .. ")")
+	end
+	for id in pairs(presets.presets) do
+		check(i18n.npc_name(id) ~= id, "missing NPC name: " .. id .. " (" .. lang.id .. ")")
+	end
+end
+
 if errors > 0 then
 	print("i18n tests FAILED: " .. errors .. " errors")
 	os.exit(1)
