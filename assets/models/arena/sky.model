@@ -1,0 +1,6 @@
+mesh: "/assets/models/arena/sky.glb"
+name: "sky"
+materials {
+  name: "M_sky"
+  material: "/assets/materials/gl_sky.material"
+}

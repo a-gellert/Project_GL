@@ -1,0 +1,6 @@
+mesh: "/assets/models/arena/scrap_pit_cover.glb"
+name: "scrap_pit_cover"
+materials {
+  name: "M_cover"
+  material: "/assets/materials/gl_cover.material"
+}

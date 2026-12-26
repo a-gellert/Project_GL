@@ -1,0 +1,30 @@
+images {
+  image: "/assets/fx/soft.png"
+}
+images {
+  image: "/assets/fx/puff.png"
+}
+images {
+  image: "/assets/fx/star.png"
+}
+images {
+  image: "/assets/fx/streak.png"
+}
+images {
+  image: "/assets/fx/shard.png"
+}
+images {
+  image: "/assets/fx/ring.png"
+}
+images {
+  image: "/assets/fx/flame.png"
+}
+images {
+  image: "/assets/fx/confetti.png"
+}
+images {
+  image: "/assets/fx/chip.png"
+}
+margin: 0
+extrude_borders: 2
+inner_padding: 1

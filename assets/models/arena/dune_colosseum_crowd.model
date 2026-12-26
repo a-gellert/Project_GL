@@ -1,0 +1,6 @@
+mesh: "/assets/models/arena/dune_colosseum_crowd.glb"
+name: "dune_colosseum_crowd"
+materials {
+  name: "M_crowd"
+  material: "/assets/materials/gl_crowd.material"
+}

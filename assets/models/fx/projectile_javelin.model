@@ -1,0 +1,6 @@
+mesh: "/assets/models/fx/projectile_javelin.glb"
+name: "projectile_javelin"
+materials {
+  name: "M_world"
+  material: "/assets/materials/gl_world.material"
+}

@@ -1,0 +1,6 @@
+mesh: "/assets/models/fx/trails.glb"
+name: "trail"
+materials {
+  name: "M_trail"
+  material: "/assets/materials/gl_trail.material"
+}

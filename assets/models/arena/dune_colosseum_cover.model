@@ -1,0 +1,6 @@
+mesh: "/assets/models/arena/dune_colosseum_cover.glb"
+name: "dune_colosseum_cover"
+materials {
+  name: "M_cover"
+  material: "/assets/materials/gl_cover.material"
+}

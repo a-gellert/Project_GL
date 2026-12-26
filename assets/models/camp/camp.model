@@ -1,0 +1,6 @@
+mesh: "/assets/models/camp/camp.glb"
+name: "camp"
+materials {
+  name: "M_world"
+  material: "/assets/materials/gl_world.material"
+}

@@ -1,0 +1,45 @@
+{
+  "$schema": "https://bridge.playgama.com/v2/stable/schema.json",
+  "device": {
+    "useBuiltInOrientationPopup": false,
+    "supportedOrientations": [
+      "landscape"
+    ]
+  },
+  "platforms": {
+    "yandex": {
+      "useSignedData": false,
+      "sendAnalyticsEvents": true
+    },
+    "crazy_games": {
+      "isSandbox": false,
+      "useUserToken": false
+    },
+    "vk": {
+      "sendAnalyticsEvents": true
+    },
+    "game_distribution": {
+      "gameId": ""
+    },
+    "poki": {}
+  },
+  "advertisement": {
+    "banner": {},
+    "interstitial": {
+      "preloadOnStart": true
+    },
+    "rewarded": {
+      "preloadOnStart": true
+    },
+    "useBuiltInErrorPopup": false
+  },
+  "leaderboards": [
+    {
+      "id": "waves",
+      "isMain": true,
+      "yandex": "waves"
+    }
+  ],
+  "sendAnalyticsEvents": true,
+  "disableLoadingLogo": true
+}

@@ -1,0 +1,309 @@
+images {
+  image: "/assets/ui/panel.png"
+}
+images {
+  image: "/assets/ui/panel_dark.png"
+}
+images {
+  image: "/assets/ui/card.png"
+}
+images {
+  image: "/assets/ui/card_on.png"
+}
+images {
+  image: "/assets/ui/slot.png"
+}
+images {
+  image: "/assets/ui/btn_main.png"
+}
+images {
+  image: "/assets/ui/btn_steel.png"
+}
+images {
+  image: "/assets/ui/btn_red.png"
+}
+images {
+  image: "/assets/ui/btn_green.png"
+}
+images {
+  image: "/assets/ui/btn_blue.png"
+}
+images {
+  image: "/assets/ui/btn_off.png"
+}
+images {
+  image: "/assets/ui/bar.png"
+}
+images {
+  image: "/assets/ui/bar_bg.png"
+}
+images {
+  image: "/assets/ui/white.png"
+}
+images {
+  image: "/assets/ui/round.png"
+}
+images {
+  image: "/assets/ui/glow.png"
+}
+images {
+  image: "/assets/ui/fade_l.png"
+}
+images {
+  image: "/assets/ui/fade_b.png"
+}
+images {
+  image: "/assets/ui/vign.png"
+}
+images {
+  image: "/assets/ui/hazard.png"
+}
+images {
+  image: "/assets/ui/ribbon.png"
+}
+images {
+  image: "/assets/ui/pad_main.png"
+}
+images {
+  image: "/assets/ui/pad.png"
+}
+images {
+  image: "/assets/ui/pad_ring.png"
+}
+images {
+  image: "/assets/ui/pad_cap.png"
+}
+images {
+  image: "/assets/ui/ring.png"
+}
+images {
+  image: "/assets/ui/dir.png"
+}
+images {
+  image: "/assets/ui/lock_on.png"
+}
+images {
+  image: "/assets/ui/pointer.png"
+}
+images {
+  image: "/assets/ui/cross.png"
+}
+images {
+  image: "/assets/ui/cur_scrap.png"
+}
+images {
+  image: "/assets/ui/cur_gears.png"
+}
+images {
+  image: "/assets/ui/i_medal.png"
+}
+images {
+  image: "/assets/ui/i_ad.png"
+}
+images {
+  image: "/assets/ui/i_anvil.png"
+}
+images {
+  image: "/assets/ui/i_arena.png"
+}
+images {
+  image: "/assets/ui/i_armor.png"
+}
+images {
+  image: "/assets/ui/i_arms.png"
+}
+images {
+  image: "/assets/ui/i_arrow.png"
+}
+images {
+  image: "/assets/ui/i_attack.png"
+}
+images {
+  image: "/assets/ui/i_beard.png"
+}
+images {
+  image: "/assets/ui/i_block.png"
+}
+images {
+  image: "/assets/ui/i_bolt.png"
+}
+images {
+  image: "/assets/ui/i_boots.png"
+}
+images {
+  image: "/assets/ui/i_bow.png"
+}
+images {
+  image: "/assets/ui/i_brawl.png"
+}
+images {
+  image: "/assets/ui/i_broken.png"
+}
+images {
+  image: "/assets/ui/i_brush.png"
+}
+images {
+  image: "/assets/ui/i_cape.png"
+}
+images {
+  image: "/assets/ui/i_charge.png"
+}
+images {
+  image: "/assets/ui/i_check.png"
+}
+images {
+  image: "/assets/ui/i_clash.png"
+}
+images {
+  image: "/assets/ui/i_cleaver.png"
+}
+images {
+  image: "/assets/ui/i_coins.png"
+}
+images {
+  image: "/assets/ui/i_crown.png"
+}
+images {
+  image: "/assets/ui/i_dodge.png"
+}
+images {
+  image: "/assets/ui/i_dummy.png"
+}
+images {
+  image: "/assets/ui/i_exit.png"
+}
+images {
+  image: "/assets/ui/i_face.png"
+}
+images {
+  image: "/assets/ui/i_fight.png"
+}
+images {
+  image: "/assets/ui/i_fire.png"
+}
+images {
+  image: "/assets/ui/i_fist.png"
+}
+images {
+  image: "/assets/ui/i_follow.png"
+}
+images {
+  image: "/assets/ui/i_food.png"
+}
+images {
+  image: "/assets/ui/i_gear.png"
+}
+images {
+  image: "/assets/ui/i_gift.png"
+}
+images {
+  image: "/assets/ui/i_hair.png"
+}
+images {
+  image: "/assets/ui/i_hand.png"
+}
+images {
+  image: "/assets/ui/i_heart.png"
+}
+images {
+  image: "/assets/ui/i_helm.png"
+}
+images {
+  image: "/assets/ui/i_hold.png"
+}
+images {
+  image: "/assets/ui/i_horde.png"
+}
+images {
+  image: "/assets/ui/i_horn.png"
+}
+images {
+  image: "/assets/ui/i_kick.png"
+}
+images {
+  image: "/assets/ui/i_kill.png"
+}
+images {
+  image: "/assets/ui/i_lefty.png"
+}
+images {
+  image: "/assets/ui/i_legs.png"
+}
+images {
+  image: "/assets/ui/i_lock.png"
+}
+images {
+  image: "/assets/ui/i_mouse.png"
+}
+images {
+  image: "/assets/ui/i_music.png"
+}
+images {
+  image: "/assets/ui/i_mute.png"
+}
+images {
+  image: "/assets/ui/i_net.png"
+}
+images {
+  image: "/assets/ui/i_nut.png"
+}
+images {
+  image: "/assets/ui/i_palette.png"
+}
+images {
+  image: "/assets/ui/i_pause.png"
+}
+images {
+  image: "/assets/ui/i_play.png"
+}
+images {
+  image: "/assets/ui/i_return.png"
+}
+images {
+  image: "/assets/ui/i_settings.png"
+}
+images {
+  image: "/assets/ui/i_shadow.png"
+}
+images {
+  image: "/assets/ui/i_skull.png"
+}
+images {
+  image: "/assets/ui/i_sound.png"
+}
+images {
+  image: "/assets/ui/i_spikes.png"
+}
+images {
+  image: "/assets/ui/i_squad.png"
+}
+images {
+  image: "/assets/ui/i_star.png"
+}
+images {
+  image: "/assets/ui/i_str.png"
+}
+images {
+  image: "/assets/ui/i_target.png"
+}
+images {
+  image: "/assets/ui/i_throw.png"
+}
+images {
+  image: "/assets/ui/i_trophy.png"
+}
+images {
+  image: "/assets/ui/i_up.png"
+}
+images {
+  image: "/assets/ui/i_vibro.png"
+}
+images {
+  image: "/assets/ui/i_whirl.png"
+}
+images {
+  image: "/assets/ui/logo.png"
+}
+margin: 0
+extrude_borders: 2
+inner_padding: 1

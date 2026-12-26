@@ -1,70 +1,725 @@
--- Scene switcher: camp hub <-> arena, through collection proxies.
--- First launch skips the menu entirely (zero friction): straight into the arena.
-local profile = require("modules.profile")
-local gs = require("modules.game_state")
-local i18n = require("modules.i18n")
+-- Главный скрипт: сцены (лагерь, арена), ход игры, деньги и награды, реклама, сохранение.
+-- Порядок кадра один: просьбы интерфейса → управление → бой → вид → камера → звук.
+local app = require("modules.app")
+local P = require("modules.meta.profile")
+local gifts = require("modules.meta.gifts")
+local career = require("data.career_db")
+local db = require("data.fighters_db")
+local items = require("data.items_db")
+local match = require("modules.battle.match")
+local pilot = require("modules.battle.pilot")
+local AI = require("modules.battle.ai")
+local C = require("modules.battle.combat")
+local roster = require("modules.battle.roster")
+local ctl = require("modules.controls")
+local cam = require("modules.view.camera")
+local fighter = require("modules.view.fighter")
+local battle = require("modules.view.battle")
+local fx = require("modules.view.fx")
+local audio = require("modules.platform.audio")
+local portal = require("modules.platform.portal")
+local i18n = require("modules.platform.i18n")
+local bridge = require("modules.platform.test_bridge")
+local sets = require("modules.view.sets")
+local t = i18n.t
 
-local PROXIES = {
-	camp = "#camp_proxy",
-	arena = "#arena_proxy",
-}
+local v3 = vmath.vector3
+local CAM_GO, CAM = "/camera", "/camera#camera"
 
-local function load_scene(self, name)
-	if self.current then
-		self.pending = name
-		msg.post(PROXIES[self.current], "release_input_focus")
-		msg.post(PROXIES[self.current], "unload")
-		return
-	end
-	self.current = name
-	self.loading = true
-	msg.post(PROXIES[name], "async_load")
+local hero, hero_u          -- боец на помосте
+local others = {}           -- кто ещё в лагере
+local spin, spin_v = 0, 0
+local boot = { t = 0, cloud = false }
+local intro_t, end_t, down_t = 0, 0, 0
+local fights_done = 0
+
+local function rev() app.rev = (app.rev or 0) + 1 end
+local function redraw() app.dirty = true end
+
+-- Тени рисуют каждого бойца второй раз. Если кадров мало, игра сама обходится без них до конца сеанса.
+local function quality() msg.post("@render:", "set_quality", { shadows = P.data.settings.shadow ~= false and not app.slow }) end
+local lag_t = 0
+local function watch_speed(real)
+	if app.slow or P.data.settings.shadow == false then return end
+	lag_t = math.max(0, lag_t + (real > 1 / 28 and real or -real * 0.7))
+	if lag_t > 5 then app.slow = true quality() end
 end
 
--- A goto can arrive while a proxy is still loading/unloading. Keep the latest
--- request instead of silently dropping it (old behaviour could strand the player).
-local function request_scene(self, name)
-	if self.loading or self.pending then
-		self.queued = name
-		return
+function app.ad_scrap() return ({ 90, 190, 360 })[P.tier()] end
+
+-- ================================================================== ЛАГЕРЬ
+local function stand_in(gear, look, scale)
+	return { gear = gear, look = look, st = { weapon = items.weapons[gear.weapon], ranged = items.ranged[gear.ranged or ""] }, state = "idle", t = 0, x = 0, y = 0, z = 0, vx = 0, vz = 0, speed = 0, face = 0, scale = scale or 1, alive = true, hits_no = 0, id = 1, ammo = 1 }
+end
+
+local function dress(gear, look, scale)
+	hero_u = stand_in(gear or P.data.gear, look or P.data.look, scale)
+	if hero then
+		battle.fresh(hero)
+		fighter.dress(hero, hero_u.gear, hero_u.look)
+		hero.fx_t = 0
 	end
-	load_scene(self, name)
+end
+
+--- Примерка: вещь ещё не куплена, но её уже видно.
+local function try_on(slot, id)
+	local g = {}
+	for k, v in pairs(P.data.gear) do g[k] = v end
+	g[slot] = id
+	if slot == "weapon" and not items.can_hold_shield(id) then g.shield = "" end
+	if slot == "shield" and id ~= "" and not items.can_hold_shield(g.weapon) then g.weapon = "pipe" end
+	dress(g)
+	if slot == "ranged" and id ~= "" then app.show_ranged = 1.6 end
+end
+
+local SHOT = { -- откуда смотрит камера: дом — боец слева, панели справа
+	home = { v3(0.15, 1.75, 5.6), v3(0.15, 1.15, 0) },
+	gear = { v3(1.55, 1.65, 4.3), v3(1.25, 1.02, 0) },
+	skills = { v3(1.75, 1.5, 4.6), v3(1.35, 1.05, 0) },
+	squad = { v3(1.75, 1.6, 4.8), v3(1.35, 1.05, 0) },
+	looks = { v3(0.98, 1.75, 2.9), v3(0.78, 1.28, 0) },
+	career = { v3(2.4, 2.3, 6.4), v3(1.9, 1.1, 0) },
+	other = { v3(1.5, 1.7, 4.9), v3(1.15, 1.1, 0) },
+}
+
+local neighbours
+-- Переход между сценами: экран темнеет, сцена меняется, экран светлеет.
+local function curtain(work)
+	if app.busy then return end
+	app.busy, app.curtain = true, true
+	timer.delay(app.screen == "boot" and 0 or 0.2, false, function() work(function() app.busy, app.curtain = false, false end) end)
+end
+
+local function enter_camp(page)
+	curtain(function(open) sets.show("camp", function()
+	battle.stop()
+	app.match, app.pilot, app.popup, app.paused = nil, nil, nil, false
+	app.screen, app.page = "camp", page or "home"
+	app.lock_mouse(false)
+	msg.post("@render:", "set_theme", { id = "camp" })
+	if not hero then hero = battle.take_view() end
+	dress()
+	neighbours()
+	spin = 0
+	local s = SHOT.home
+	cam.zoom(0)
+	cam.jump(s[1] + v3(-2.5, 1.2, 2.5), s[2])
+	audio.music("camp")
+	audio.crowd(0)
+	app.gift_ready = gifts.ready(P.data, app.today)
+	if app.gift_ready then gifts.refresh(P.data, app.today) end
+	open()
+	rev()
+	end) end)
+end
+
+--- Лагерь живёт: двое тренируются за спиной, кузнец стучит молотом, торговец ждёт у навеса.
+--- На тренировке сперва свои наёмники, потом случайные соседи.
+function neighbours()
+	local meta = sets.camp_meta
+	if #others > 0 or not meta.blacksmith then return end
+	local seed = 7 + P.data.career
+	local function rnd() seed = (seed * 16807) % 2147483647 return seed / 2147483647 end
+	local own = {}
+	for _, m in ipairs(db.mercs) do if P.data.mercs[m.id] then own[#own + 1] = m end end
+	local function put(class, x, z, face, o)
+		local f = roster.fighter(class, P.tier(), rnd)
+		for k, v in pairs(o.look or {}) do f.look[k] = v end
+		for k, v in pairs(o.gear or {}) do f.gear[k] = v end
+		local v = battle.take_view()
+		battle.fresh(v)
+		fighter.dress(v, f.gear, f.look)
+		local u = stand_in(f.gear, f.look, f.scale)
+		u.x, u.z, u.face, u.id = x, z, face, #others * 3 + 2
+		others[#others + 1] = { v = v, u = u, beat = o.beat, dirs = o.dirs, wait = o.wait or 0 }
+	end
+	local ax, az, bx, bz = -3.0, -4.3, -1.35, -5.1
+	local function toward(x, z, tx, tz) return math.atan2(tx - x, tz - z) end
+	local SPAR = { "right", "left", "over" }
+	local a, b = own[1], own[2]
+	put(a and a.class or "duelist", ax, az, toward(ax, az, bx, bz), { look = a and a.look, beat = 2.2, dirs = SPAR })
+	put(b and b.class or "shieldman", bx, bz, toward(bx, bz, ax, az), { look = b and b.look, beat = 2.2, dirs = SPAR, wait = 1.1 })
+	local n = meta.blacksmith.npc
+	put("brute", n.x, n.z, toward(n.x, n.z, -7, -4.05), { gear = { weapon = "wrench", helm = "", shield = "", ranged = "", back = "" }, look = { beard = "full" }, beat = 1.15, dirs = { "over" } })
+	n = meta.merchant.npc
+	put("thug", n.x, n.z, n.yaw, { gear = { weapon = "pipe", shield = "", ranged = "" }, look = { beard = "braid" } })
+end
+
+--- Показной удар по кругу: замах, взмах, возврат.
+local function drill(o, dt)
+	if not o.beat then return end
+	o.wait = o.wait - dt
+	local u = o.u
+	if o.wait <= 0 then
+		o.wait, o.m = o.wait + o.beat, 0
+		o.n = (o.n or 0) + 1
+		u.dir, u.swing_id = o.dirs[o.n % #o.dirs + 1], o.n
+	end
+	if not o.m then return end
+	o.m = o.m + dt
+	local m = o.m
+	if m < 0.42 then u.state, u.t, u.up_dur = "up", m, 0.42
+	elseif m < 0.60 then u.state, u.t, u.swing_dur = "swing", m - 0.42, 0.18
+	elseif m < 1.02 then u.state, u.t, u.dur, u.bounced = "back", m - 0.60, 0.42, false
+	else o.m, u.state, u.t = nil, "idle", 0 end
+end
+
+local function camp_update(dt)
+	local page = app.page
+	local s = SHOT[page] or SHOT.other
+	local y0 = sets.podium()
+	cam.fly(CAM_GO, CAM, s[1] + v3(0, y0, 0), s[2] + v3(0, y0, 0), dt, 3.4)
+	spin_v = spin_v + (app.spin or 0) * 14
+	app.spin = nil
+	spin_v = spin_v * math.exp(-9 * dt)
+	spin = spin + spin_v * dt
+	if math.abs(spin_v) < 0.02 then spin = C.wrap(spin) * math.exp(-0.5 * dt) end
+	hero_u.face = 0.18 + spin
+	hero_u.y = y0
+	hero_u.t = hero_u.t + dt
+	if app.show_ranged then
+		app.show_ranged = app.show_ranged - dt
+		hero_u.state = "aim"
+		if app.show_ranged <= 0 then app.show_ranged = nil hero_u.state = "idle" hero_u.t = 0 end
+	elseif hero_u.show then
+		-- показывает удар новым оружием
+		hero_u.show = hero_u.show + dt
+		local m = hero_u.show
+		if m < 0.42 then hero_u.state, hero_u.t, hero_u.up_dur = "up", m, 0.42
+		elseif m < 0.62 then hero_u.state, hero_u.t, hero_u.swing_dur = "swing", m - 0.42, 0.20
+		elseif m < 1.05 then hero_u.state, hero_u.t, hero_u.dur, hero_u.bounced = "back", m - 0.62, 0.43, false
+		else hero_u.show, hero_u.state = nil, "idle" end
+	end
+	hero.relax = false
+	fighter.update(hero, hero_u, dt)
+	for _, o in ipairs(others) do drill(o, dt) fighter.update(o.v, o.u, dt) end
+end
+
+-- ===================================================================== БОЙ
+local function hero_kit()
+	local d, squad = P.data, {}
+	for i, id in ipairs(d.squad) do squad[i] = { id = id, level = d.mercs[id].level } end
+	return { gear = d.gear, attrs = d.attrs, up = d.up, look = d.look, squad = squad, losses_row = d.losses_row }
+end
+
+local function shut_gate()
+	if app.screen ~= "fight" or not app.match then return end
+	sets.gate(false)
+	audio.play("metal", 0.6)
+end
+
+local function start_fight(req)
+	if app.busy then return end
+	local d = P.data
+	if req.mode == "tournament" and (req.bet or 0) > 0 then d.scrap = d.scrap - req.bet P.save() end
+	local arena = req.mode == "career" and career.arenas[math.floor((req.fight - 1) / 8) + 1].id or career.arenas[req.arena].id
+	curtain(function(open) sets.show(arena, function()
+		open()
+		if hero then battle.drop_view(hero) hero = nil end
+		for _, o in ipairs(others) do battle.drop_view(o.v) end
+		others = {}
+		msg.post("@render:", "set_theme", { id = arena })
+		battle.crowd_url = sets.crowd()
+		sets.gate(true, true)
+		timer.delay(0.9, false, shut_gate)
+		app.req = req
+		app.match = match.new(req, hero_kit(), app.seed or math.floor(socket.gettime() * 1000) % 1000000)
+		app.pilot = pilot.new()
+		app.order = "charge"
+		app.hurt, app.hurt_from, app.tired, app.floats, app.result = 0, nil, nil, {}, nil
+		app.popup, app.paused = nil, false
+		app.screen = "fight"
+		intro_t, end_t, down_t = 0, 0, 0
+		ctl.reset()
+		battle.start(app.match)
+		local p = app.match.player
+		cam.c.yaw, cam.c.pitch, cam.c.tx = p.face + 0.12, cam.PITCH, nil
+		cam.zoom(0)
+		audio.music(arena == "dune_colosseum" and "fight2" or "fight")
+		audio.play("horn")
+		local m = app.match
+		if m.mode == "career" then app.say(t("fight_n", req.fight), m.boss and t("n_" .. m.boss.name) or t("kind_" .. m.fight.kind))
+		elseif m.mode == "tournament" then app.say(t("cup_round_1"), t("your_kit", t("i_weapon_" .. m.kit.weapon)))
+		else app.say(t("m_" .. m.mode)) end
+		if app.clicked then app.lock_mouse(true) end
+		rev()
+	end) end)
+end
+
+local TIPS = { "lose_block", "lose_kick", "lose_gear", "lose_skill", "lose_side", "lose_move" }
+
+local function finish()
+	local m, d = app.match, P.data
+	local won = m.won
+	fights_done = fights_done + 1
+	d.fights = d.fights + 1
+	local r = { won = won, scrap = m.scrap, extra = m.scrap - (m.bet_win or 0), xp = m.xp, gears = m.gears, kills = m.kills, best = m.stat.best, parry = m.stat.parry, spiked = m.stat.spiked, crowd = m.crowd_bonus or 0, mode = m.mode }
+	d.kills, d.spiked, d.parries = d.kills + m.kills, d.spiked + m.stat.spiked, d.parries + m.stat.parry
+	if won then d.wins, d.losses_row = d.wins + 1, 0 elseif m.mode == "career" then d.losses_row = d.losses_row + 1 end
+	local tier_was = P.tier()
+	r.title = won and "r_win" or "r_lose"
+	if m.mode == "career" then
+		if won and m.req.fight == d.career + 1 then
+			d.career = m.req.fight
+			if P.tier() > tier_was then r.unlock = t("new_arena", t("a_" .. career.arenas[P.tier()].id))
+			elseif d.career == career.brawl.fame then r.unlock = t("new_mode", t("m_brawl"))
+			elseif d.career == career.tournament.fame then r.unlock = t("new_mode", t("m_cup"))
+			elseif d.career == career.horde.fame then r.unlock = t("new_mode", t("m_horde")) end
+			if d.career == career.FIGHTS then r.title, r.unlock = "r_champion", nil end
+		end
+	elseif m.mode == "tournament" then
+		r.title = won and "r_cup" or "r_lose"
+		r.sub = not won and t("cup_out", m.round) or nil
+		if won then d.cups = d.cups + 1 end
+	elseif m.mode == "brawl" then if won then d.brawls = d.brawls + 1 end
+	elseif m.mode == "horde" then
+		r.title = "r_horde"
+		r.won = m.waves > 0
+		r.sub = t("waves_done", m.waves) .. (m.waves > d.horde_best and m.waves > 0 and "  ·  " .. t("new_record") or "")
+		if m.waves > d.horde_best then
+			d.horde_best = m.waves
+			portal.call("leaderboards", "set_score", "waves", m.waves, function() end, function() end)
+		end
+	end
+	if not won then r.tip = TIPS[d.fights % #TIPS + 1] end
+	d.scrap, d.gears = d.scrap + r.scrap, d.gears + r.gears
+	r.levels = P.add_xp(r.xp)
+	local out = {}
+	for _, u in ipairs(m.w.units) do if u.merc then out[u.merc] = true end end
+	for id in pairs(out) do P.merc_gain(id, 16 * m.tier + (won and 14 * m.tier or 0)) end
+	P.save()
+	app.result = r
+	app.lock_mouse(false)
+	portal.gameplay_stop()
+	app.screen = "result"
+	audio.play(r.won and "gong" or "boo")
+	if r.levels > 0 then audio.play("level") end
+	rev()
+end
+
+local function on_match(m, e)
+	if e.type == "phase" and e.phase == "pause" then sets.gate(true) audio.play("stick", 0.5)
+	elseif e.type == "round" then timer.delay(0.8, false, shut_gate) end
+	if e.type == "phase" then
+		if e.phase == "fight" then
+			portal.gameplay_start()
+			if m.round == 1 then app.banner = nil app.say(t("go"), nil, "win") app.banner.time = 0.7 audio.play("gong") end
+		elseif e.phase == "won" or (e.phase == "pause" and m.mode ~= "horde") then
+			battle.crowd(1)
+			battle.slowmo(e.phase == "won" and 1.0 or 0.5, 0.35)
+			audio.play("cheer", 1.2)
+		elseif e.phase == "lost" then audio.play("boo")
+		end
+		if e.phase == "pause" then app.say(t("round_won"), m.mode == "tournament" and t("cup_round_" .. (m.round + 1)) or t("wave_n", m.round + 1), "win") end
+	elseif e.type == "round" then
+		audio.play("horn")
+		if m.mode == "tournament" then
+			app.pilot = pilot.new()
+			cam.c.yaw = m.player.face
+			app.say(t("cup_round_" .. m.round), t("your_kit", t("i_weapon_" .. m.kit.weapon)))
+			rev()
+		end
+	elseif e.type == "gift" then
+		local p = m.player
+		fx.play("gift", p.x, 3.2, p.z)
+		fx.play("heal", p.x, 0.9, p.z)
+		audio.play("cheer", 1.1)
+		audio.play("pickup")
+		battle.crowd(1)
+		app.say(t("gift"), t("gift_" .. e.kind, 30 * m.tier), "gift")
+		app.banner.time = 1.3
+	end
+end
+
+local function fight_update(real)
+	local m = app.match
+	local s = P.data.settings
+	local p = m.player
+	local k = app.paused and 0 or battle.time_scale(real)
+	watch_speed(real)
+	local dt = real * k
+	local live = m.phase == "fight" or m.phase == "intro" or m.phase == "pause"
+	intro_t = intro_t + real
+
+	-- камера и желания игрока
+	local lx, ly = ctl.take_look()
+	if live and not app.paused then
+		cam.turn(lx, ly)
+		-- камера сама доворачивает к сопернику, если её не трогают; чуть сбоку, чтобы герой его не закрывал
+		if (app.touch or s.assist) and p.alive and not p.ai and ctl.looked > (app.touch and 0.55 or 1.1) then
+			local soft = app.touch and 1 or 0.45
+			local tg = app.pilot.target
+			if tg then
+				local dx, dz = tg.x - p.x, tg.z - p.z
+				local d = math.sqrt(dx * dx + dz * dz)
+				if d > 0.7 and (app.touch or d < 5) then cam.ease(math.atan2(dx, dz) + (d < 5 and 0.24 or 0.08), (d < 5 and 2.6 or 1.5) * soft, real) end
+			elseif app.touch and p.speed > 1 then
+				local a = C.wrap(math.atan2(p.vx, p.vz) - cam.c.yaw)
+				if math.abs(a) < 2.4 then cam.ease(cam.c.yaw + a, 0.9, real) end
+			end
+			cam.c.pitch = cam.c.pitch + (cam.PITCH - cam.c.pitch) * (1 - math.exp(-(app.touch and 1.2 or 0.5) * real))
+		end
+	end
+	ctl.decay(real)
+	if not app.paused then
+		if m.phase == "fight" or m.phase == "pause" then
+			if p.ai then app.pilot.target = pilot.pick(m.w, p, p.face, app.pilot.target) cam.ease(p.face + 0.24, 2.5, real) -- бот в проверках
+			elseif not app.photo then pilot.update(app.pilot, m.w, p, ctl, cam.c.yaw, dt, { touch = app.touch, assist = s.assist }) end
+			p.pitch = math.max(0, cam.PITCH - cam.c.pitch)
+		else p.mx, p.mz = 0, 0 end
+		local left = dt
+		while left > 0.0001 do
+			local step = math.min(left, 1 / 50)
+			match.update(m, step)
+			left = left - step
+			for _, e in ipairs(match.take_events(m)) do
+				battle.on_event(e)
+				on_match(m, e)
+			end
+		end
+	end
+	if app.match ~= m then return end
+	battle.sync(dt, real)
+	audio.crowd(app.paused and 0.12 or 0.22 + battle.crowd_level() * 0.78)
+
+	-- камера
+	if not s.shake then cam.c.trauma = 0 end
+	local opt = {}
+	if m.phase == "intro" then
+		local e = 1 - math.min(1, intro_t / 1.5)
+		e = e * e
+		opt.dist, opt.up = 1 + e * 1.3, 0.62
+		cam.c.pitch = cam.PITCH + e * 0.3
+	elseif m.phase == "won" or m.phase == "down" or m.phase == "lost" then
+		cam.c.yaw = cam.c.yaw + real * 0.35
+		opt.dist, opt.shoulder = m.phase == "won" and 0.9 or 1.15, 0
+	elseif p.state == "aim" then opt.dist, opt.shoulder = 0.68, 0.75 end
+	app.dist = (app.dist or 1) + ((opt.dist or 1) - (app.dist or 1)) * (1 - math.exp(-7 * real))
+	opt.dist = m.phase == "intro" and opt.dist or app.dist
+	cam.zoom(p.state == "aim" and 0.18 or 0)
+	cam.follow(CAM_GO, CAM, p, m.w.radius, real, opt)
+	-- съёмка для витрины (tools/gen_store.js): камера стоит, где скажут, интерфейса нет
+	if app.photo then cam.fly(CAM_GO, CAM, vmath.vector3(unpack(app.photo.pos)), vmath.vector3(unpack(app.photo.look)), 1, 99) end
+
+	-- развязка
+	if app.paused then return end
+	if m.phase == "down" then
+		down_t = down_t + real
+		if down_t > 1.1 and not app.popup then
+			if app.ads and not m.revived and m.time > 6 then app.popup = "revive" app.lock_mouse(false) portal.gameplay_stop()
+			else match.give_up(m) end
+		end
+	elseif m.phase == "won" or m.phase == "lost" then
+		end_t = end_t + real
+		if m.phase == "won" and end_t > 0.5 and not m.cheered then
+			m.cheered = true
+			local v = battle.view_of(p)
+			if v then v.mood = "cheer" end
+			for _, u in ipairs(m.w.units) do if u.alive and u.team == 1 and battle.view_of(u) then battle.view_of(u).mood = "cheer" end end
+			app.say(t("r_win"), nil, "win")
+		end
+		if end_t > (m.phase == "won" and 2.6 or 1.2) then finish() end
+	end
+end
+
+-- ================================================================= ПРОСЬБЫ
+local DO = {}
+function DO.page(page)
+	app.page = page
+	if page == "home" or page == "skills" or page == "looks" or page == "career" then dress() end
+	require("gui.camp").sel = {}
+	redraw()
+end
+function DO.popup(name) app.popup = name end
+function DO.sound(n) audio.play(n) end
+DO["try"] = function(a) if a[2] == P.data.gear[a[1]] then dress() else try_on(a[1], a[2]) end if a[1] == "weapon" then hero_u.show = 0 hero_u.dir = "right" hero_u.swing_id = (hero_u.swing_id or 0) + 1 end end
+function DO.dress(quiet)
+	dress()
+	if not quiet then hero_u.show, hero_u.dir, hero_u.swing_id = 0, "right", 7 audio.play("metal", 0.6) end
+end
+function DO.buy(a)
+	local ok = P.buy(a[1], a[2])
+	if ok then
+		DO.dress()
+		audio.play("buy")
+		fx.play("level", 0, 1.1 + sets.podium(), 0)
+	else audio.play("deny") end
+	redraw()
+end
+function DO.upgrade(a)
+	if P.upgrade(a[1], a[2]) then
+		audio.play("forge")
+		fx.play("sparks", 0.35, 1.1 + sets.podium(), 0.3)
+		fx.play("level", 0, 1.1 + sets.podium(), 0)
+		app.note(t("i_" .. a[1] .. "_" .. a[2]) .. " +" .. P.level_of(a[1], a[2]), "i_anvil")
+	else audio.play("deny") end
+	redraw()
+end
+function DO.hire(id)
+	if P.hire(id) then audio.play("buy") audio.play("cheer", 0.5) DO.see_merc(id) else audio.play("deny") end
+	redraw()
+end
+function DO.see_merc(id)
+	local def = P.merc_def(id)
+	local seed = 11
+	local f = roster.fighter(def.class, P.tier(), function() seed = (seed * 16807) % 2147483647 return seed / 2147483647 end)
+	for k, v in pairs(def.look) do f.look[k] = v end
+	f.look.cloth = P.data.look.cloth
+	dress(f.gear, f.look, db.classes[def.class].scale)
+end
+DO["fight"] = start_fight
+function DO.order(o)
+	local m = app.match
+	if not m or C.alive_in(m.w, 1) < 2 then return end
+	app.order = o
+	AI.order(m.w, m.player, o)
+	audio.play("horn", 0.5, 1.2)
+	app.note(t("o_" .. o), nil)
+end
+function DO.pause()
+	if app.screen ~= "fight" or app.popup or app.match.phase == "won" or app.match.phase == "lost" then return end
+	app.paused, app.popup = true, "pause"
+	app.lock_mouse(false)
+	require("gui.hud").release_all()
+	portal.gameplay_stop()
+end
+function DO.resume()
+	app.paused, app.popup = false, nil
+	app.lock_mouse(true)
+	if app.match and app.match.phase == "fight" then portal.gameplay_start() end
+end
+function DO.give_up()
+	app.paused, app.popup = false, nil
+	match.give_up(app.match)
+	end_t = 0.6
+end
+function DO.revive()
+	portal.rewarded("revive", function(ok)
+		if not app.match or app.match.phase ~= "down" then return end
+		if ok then
+			app.popup = nil
+			down_t = 0
+			match.revive(app.match)
+			local p = app.match.player
+			fx.play("level", p.x, 1, p.z)
+			audio.play("level")
+			app.lock_mouse(true)
+			portal.gameplay_start()
+		else app.note(t("ad_fail"), "i_ad") end
+	end)
+end
+function DO.no_revive() app.popup = nil match.give_up(app.match) end
+function DO.double()
+	portal.rewarded("double", function(ok)
+		local r = app.result
+		if ok and r and not r.doubled then
+			P.data.scrap = P.data.scrap + r.extra
+			P.save()
+			r.scrap, r.doubled, r.redraw = r.scrap + r.extra, true, true
+			audio.play("coin")
+		elseif not ok then app.note(t("ad_fail"), "i_ad") end
+	end)
+end
+function DO.leave()
+	if app.leaving then return end
+	app.leaving = true
+	local r = app.result
+	portal.interstitial(fights_done, function()
+		app.leaving = nil
+		enter_camp(r and r.mode ~= "career" and ({ tournament = "cup", brawl = "brawl", horde = "horde" })[r.mode] or "home")
+	end)
+end
+function DO.ad_scrap()
+	portal.rewarded("scrap", function(ok)
+		if ok then P.data.scrap = P.data.scrap + app.ad_scrap() P.save() audio.play("coin") redraw()
+		else app.note(t("ad_fail"), "i_ad") end
+	end)
+end
+function DO.gift(mul)
+	local function take(m)
+		local s, g = gifts.take(P.data, app.today, P.tier(), m)
+		if not s then return end
+		P.save()
+		app.gift_ready, app.popup = false, nil
+		audio.play("coin")
+		fx.play("gift", 0.2, 2.6 + sets.podium(), 0)
+		app.note((s > 0 and "+" .. s .. " " .. t("scrap_short") or "") .. (g > 0 and "  +" .. g .. " " .. t("gears_short") or ""), "cur_scrap")
+		redraw()
+	end
+	if mul == 2 then portal.rewarded("gift", function(ok) if ok then take(2) else app.note(t("ad_fail"), "i_ad") end end)
+	else take(1) end
+end
+function DO.setting(k)
+	local s = P.data.settings
+	s[k] = not s[k]
+	audio.configure(s)
+	if k == "shadow" then app.slow = nil quality() end
+	P.save()
+	app.popup_dirty = true
+	if k == "left" then rev() app.popup_dirty = true end
+end
+function DO.sens(d)
+	local s = P.data.settings
+	s.sens = math.max(0.4, math.min(2.4, math.floor((s.sens + d) * 10 + 0.5) / 10))
+	P.save()
+	app.popup_dirty = true
+end
+function DO.lang(code)
+	i18n.set(code)
+	P.data.settings.lang = code
+	P.save()
+	rev()
+	app.popup_dirty = true
+end
+local function pick_lang()
+	local code = sys.get_config_string("game.lang", "")
+	if code == "" then code = P.data.settings.lang or portal.get_language() end
+	i18n.set(code)
+end
+
+-- Пришло сохранение из облака: настройки, язык и вид бойца могли смениться.
+local function take_cloud(changed)
+	if not changed then return end
+	audio.configure(P.data.settings)
+	quality()
+	pick_lang()
+	if app.screen == "camp" then dress() rev() end
+end
+
+-- Таблица рекордов орды. У одних площадок своё окно, у других (Яндекс) строки показывает игра.
+local function send_record()
+	if P.data.horde_best > 0 then portal.call("leaderboards", "set_score", "waves", P.data.horde_best, function() end, function() end) end
+end
+local function load_board()
+	local b = { state = "wait" }
+	app.board_data = b
+	local done = portal.once(function(rows)
+		b.rows = {}
+		for _, r in ipairs(rows or {}) do
+			local n = tonumber(r.score)
+			if n and n > 0 then b.rows[#b.rows + 1] = { score = n, rank = tonumber(r.rank), name = type(r.name) == "string" and r.name or "", me = r.id ~= nil and r.id == portal.player_id() } end
+		end
+		table.sort(b.rows, function(x, y) return x.score > y.score end)
+		b.state = not rows and "fail" or #b.rows == 0 and "empty" or "ok"
+		if app.popup == "board" then app.popup_dirty = true end
+	end)
+	b.guest = portal.can_authorize()
+	local ok = portal.call("leaderboards", "get_entries", "waves", function(_, data) done(type(data) == "table" and data or nil) end, function() done(nil) end)
+	if not ok then done(nil) end
+	timer.delay(8, false, function() done(nil) end)
+end
+function DO.board()
+	if app.board == "native_popup" then portal.call("leaderboards", "show_native_popup", "waves") return end
+	load_board()
+	app.popup = "board"
+end
+function DO.sign_in()
+	portal.authorize(function(ok)
+		if not ok then return end
+		-- у аккаунта может быть прогресс с другого устройства: сначала читаем его, потом сохраняем
+		P.sync(portal, function(changed)
+			take_cloud(changed)
+			if P.cloud_ok then P.save() end
+			send_record()
+			timer.delay(0.8, false, function() load_board() app.popup_dirty = true end)
+		end)
+	end)
+end
+
+-- ================================================================== ЗАПУСК
+local function set_today()
+	local fake = sys.get_config_int("game.fake_day", 0)
+	app.today = fake > 0 and fake or gifts.today(portal.time(), portal.zone())
 end
 
 function init(self)
-	msg.post(".", "acquire_input_focus")
-	profile.load()
-	i18n.init()
-	if not profile.data.tutorial_done then
-		gs.next_match = { mode = "tournament", arena = 1, first = true }
-		load_scene(self, "arena")
-	else
-		load_scene(self, "camp")
+	msg.post("@render:", "clear_color", { color = vmath.vector4(0.09, 0.07, 0.055, 1) })
+	math.randomseed(os.time())
+	bridge.init()
+	P.load()
+	if html5 then
+		local ok, r = pcall(html5.run, "(('ontouchstart' in window) && navigator.maxTouchPoints>0 && matchMedia('(pointer:coarse)').matches)?'1':'0'")
+		app.touch = ok and r == "1"
+		local ok2, r2 = pcall(html5.run, "String(window.devicePixelRatio || 1)")
+		app.dpr = ok2 and tonumber(r2) or 1
 	end
+	portal.on_pause = function() app.send("pause") end
+	portal.init()
+	audio.configure(P.data.settings)
+	quality()
+	pick_lang()
+	battle.init({ root = "/factories#root", body = "/factories#body", trail = "/factories#trail", bolt = "/factories#bolt", javelin = "/factories#javelin", netball = "/factories#netball", vent = "/factories#vent", vent_warn = "/factories#vent_warn" })
+	fx.init("/factories#fx")
+	sets.init()
+	msg.post(CAM, "acquire_camera_focus")
+	window.set_listener(function(_, ev)
+		if ev == window.WINDOW_EVENT_FOCUS_LOST then audio.set_hidden(true) app.send("pause")
+		elseif ev == window.WINDOW_EVENT_FOCUS_GAINED then audio.set_hidden(false) end
+	end)
+	P.sync(portal, function(changed)
+		boot.cloud = true
+		take_cloud(changed)
+	end)
+	portal.sync_time(set_today)
+	set_today()
 end
 
-function on_message(self, message_id, message, sender)
-	if message_id == hash("goto") then
-		request_scene(self, message.scene)
-	elseif message_id == hash("proxy_loaded") then
-		msg.post(sender, "init")
-		msg.post(sender, "enable")
-		msg.post(sender, "acquire_input_focus")
-		self.loading = false
-		if self.queued then
-			local next_scene = self.queued
-			self.queued = nil
-			if next_scene ~= self.current then
-				request_scene(self, next_scene)
-			end
-		end
-	elseif message_id == hash("proxy_unloaded") then
-		self.current = nil
-		local next_scene = self.pending or self.queued
-		self.pending = nil
-		self.queued = nil
-		if next_scene then
-			load_scene(self, next_scene)
-		end
+local function first_screen()
+	app.ads = portal.rewarded_supported()
+	local known, kind = portal.call("leaderboards", "type")
+	app.board = known and (kind == "native_popup" or kind == "in_game") and kind or nil
+	app.ready = true
+	-- новичок сразу дерётся, лагерь увидит после первого боя
+	if P.data.fights == 0 and sys.get_config_int("game.skip_first", 0) == 0 then start_fight({ mode = "career", fight = 1 })
+	else enter_camp() end
+end
+
+local ready_t
+function update(self, dt)
+	dt = math.min(dt, 1 / 12)
+	local w, h = window.get_size()
+	cam.c.aspect = h > 0 and w / h or 1.78
+	if not app.ready then
+		boot.t = boot.t + dt
+		if (boot.cloud or boot.t > 4) and boot.t > 0.05 then first_screen() end
+		return
 	end
+	for _, c in ipairs(app.take()) do
+		if DO[c[1]] then DO[c[1]](c[2]) end
+	end
+	if app.gate and app.screen == "fight" and not app.paused then DO.pause() end
+	if portal.ad_active() then audio.update(dt) return end
+	if app.screen == "camp" then camp_update(dt)
+	elseif app.screen == "fight" then fight_update(dt)
+	elseif app.screen == "result" and app.match then
+		cam.c.yaw = cam.c.yaw + dt * 0.2
+		battle.sync(dt, dt)
+		cam.follow(CAM_GO, CAM, app.match.player, app.match.w.radius, dt, { dist = 0.95, shoulder = 0 })
+	end
+	audio.update(dt)
+	if app.screen ~= "boot" and not ready_t then
+		ready_t = true
+		timer.delay(0.05, false, function()
+			if html5 then pcall(html5.run, "window.pitReady && pitReady()") end
+			portal.game_ready()
+		end)
+	end
+	bridge.update(dt, function()
+		local m = app.match
+		local s = { screen = app.screen, page = app.page, popup = app.popup, ready = app.screen ~= "boot" and not app.busy, scrap = P.data.scrap, gears = P.data.gears, level = P.data.level, career = P.data.career, lang = i18n.lang, touch = app.touch, locked = ctl.locked }
+		if m then
+			local p = m.player
+			s.phase, s.round, s.hp, s.kills, s.state, s.favor, s.time, s.ammo = m.phase, m.round, p.hp, m.kills, p.state, m.favor, m.time, p.ammo
+			s.left = match.foes_left(m)
+			s.px, s.pz, s.yaw, s.dir = p.x, p.z, cam.c.yaw, p.dir
+			s.target = app.pilot.target and app.pilot.target.id or 0
+		end
+		return s
+	end, function(cmd)
+		local f, err = loadstring(cmd)
+		if not f then print("CMD ERROR " .. tostring(err)) return end
+		setfenv(f, setmetatable({ app = app, P = P, match = match, C = C, DO = DO, cam = cam, battle = battle, AI = AI, rev = rev, others = others, sets = sets }, { __index = _G }))
+		local ok, e = pcall(f)
+		if not ok then print("CMD ERROR " .. tostring(e)) end
+	end)
 end

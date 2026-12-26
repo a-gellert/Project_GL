@@ -1,0 +1,20 @@
+#version 140
+
+// Купол неба: крутится вместе с камерой, всегда дальше всего.
+
+in highp vec4 position;
+
+out mediump vec3 var_dir;
+
+uniform vs_uniforms
+{
+    highp mat4 mtx_view;
+    highp mat4 mtx_proj;
+};
+
+void main()
+{
+    var_dir = normalize(position.xyz);
+    vec4 p = mtx_proj * vec4(mat3(mtx_view) * var_dir * 10.0, 1.0);
+    gl_Position = vec4(p.xy, p.w * 0.99999, p.w);
+}

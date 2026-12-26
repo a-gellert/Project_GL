@@ -1,0 +1,222 @@
+images {
+  image: "/assets/icons/items/arm_exhaust.png"
+}
+images {
+  image: "/assets/icons/items/arm_plate.png"
+}
+images {
+  image: "/assets/icons/items/arm_spikes.png"
+}
+images {
+  image: "/assets/icons/items/arm_tire.png"
+}
+images {
+  image: "/assets/icons/items/arm_wraps.png"
+}
+images {
+  image: "/assets/icons/items/back_cape.png"
+}
+images {
+  image: "/assets/icons/items/back_flag.png"
+}
+images {
+  image: "/assets/icons/items/back_pack.png"
+}
+images {
+  image: "/assets/icons/items/back_quiver.png"
+}
+images {
+  image: "/assets/icons/items/beard_braid.png"
+}
+images {
+  image: "/assets/icons/items/beard_full.png"
+}
+images {
+  image: "/assets/icons/items/beard_moustache.png"
+}
+images {
+  image: "/assets/icons/items/boots_leather.png"
+}
+images {
+  image: "/assets/icons/items/boots_steel.png"
+}
+images {
+  image: "/assets/icons/items/boots_wraps.png"
+}
+images {
+  image: "/assets/icons/items/face_angry.png"
+}
+images {
+  image: "/assets/icons/items/face_grim.png"
+}
+images {
+  image: "/assets/icons/items/face_mad.png"
+}
+images {
+  image: "/assets/icons/items/face_old.png"
+}
+images {
+  image: "/assets/icons/items/face_paint.png"
+}
+images {
+  image: "/assets/icons/items/face_patch.png"
+}
+images {
+  image: "/assets/icons/items/face_scar.png"
+}
+images {
+  image: "/assets/icons/items/hair_buzz.png"
+}
+images {
+  image: "/assets/icons/items/hair_dreads.png"
+}
+images {
+  image: "/assets/icons/items/hair_long.png"
+}
+images {
+  image: "/assets/icons/items/hair_mohawk.png"
+}
+images {
+  image: "/assets/icons/items/hair_topknot.png"
+}
+images {
+  image: "/assets/icons/items/helm_biker.png"
+}
+images {
+  image: "/assets/icons/items/helm_bucket.png"
+}
+images {
+  image: "/assets/icons/items/helm_cone.png"
+}
+images {
+  image: "/assets/icons/items/helm_gasmask.png"
+}
+images {
+  image: "/assets/icons/items/helm_goggles.png"
+}
+images {
+  image: "/assets/icons/items/helm_hockey.png"
+}
+images {
+  image: "/assets/icons/items/helm_legion.png"
+}
+images {
+  image: "/assets/icons/items/helm_murmillo.png"
+}
+images {
+  image: "/assets/icons/items/helm_pot.png"
+}
+images {
+  image: "/assets/icons/items/helm_warlord.png"
+}
+images {
+  image: "/assets/icons/items/helm_welding.png"
+}
+images {
+  image: "/assets/icons/items/legs_loin.png"
+}
+images {
+  image: "/assets/icons/items/legs_pants.png"
+}
+images {
+  image: "/assets/icons/items/legs_plates.png"
+}
+images {
+  image: "/assets/icons/items/legs_skirt.png"
+}
+images {
+  image: "/assets/icons/items/s_door.png"
+}
+images {
+  image: "/assets/icons/items/s_lid.png"
+}
+images {
+  image: "/assets/icons/items/s_manhole.png"
+}
+images {
+  image: "/assets/icons/items/s_scutum.png"
+}
+images {
+  image: "/assets/icons/items/s_stop.png"
+}
+images {
+  image: "/assets/icons/items/s_tire.png"
+}
+images {
+  image: "/assets/icons/items/torso_chain.png"
+}
+images {
+  image: "/assets/icons/items/torso_hazard.png"
+}
+images {
+  image: "/assets/icons/items/torso_plate.png"
+}
+images {
+  image: "/assets/icons/items/torso_rags.png"
+}
+images {
+  image: "/assets/icons/items/torso_straps.png"
+}
+images {
+  image: "/assets/icons/items/torso_tire.png"
+}
+images {
+  image: "/assets/icons/items/w_bat.png"
+}
+images {
+  image: "/assets/icons/items/w_blade.png"
+}
+images {
+  image: "/assets/icons/items/w_claw_l.png"
+}
+images {
+  image: "/assets/icons/items/w_claw_r.png"
+}
+images {
+  image: "/assets/icons/items/w_crossbow.png"
+}
+images {
+  image: "/assets/icons/items/w_gladius.png"
+}
+images {
+  image: "/assets/icons/items/w_glaive.png"
+}
+images {
+  image: "/assets/icons/items/w_javelin.png"
+}
+images {
+  image: "/assets/icons/items/w_knife_l.png"
+}
+images {
+  image: "/assets/icons/items/w_knife_r.png"
+}
+images {
+  image: "/assets/icons/items/w_mace.png"
+}
+images {
+  image: "/assets/icons/items/w_machete.png"
+}
+images {
+  image: "/assets/icons/items/w_net.png"
+}
+images {
+  image: "/assets/icons/items/w_pipe.png"
+}
+images {
+  image: "/assets/icons/items/w_saw.png"
+}
+images {
+  image: "/assets/icons/items/w_signaxe.png"
+}
+images {
+  image: "/assets/icons/items/w_sledge.png"
+}
+images {
+  image: "/assets/icons/items/w_trident.png"
+}
+images {
+  image: "/assets/icons/items/w_wrench.png"
+}
+margin: 0
+extrude_borders: 1
+inner_padding: 1

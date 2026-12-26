@@ -1,1 +1,9 @@
 script: "/render/game.render_script"
+render_resources {
+  name: "shadow_skin"
+  path: "/assets/materials/gl_shadow.material"
+}
+render_resources {
+  name: "shadow_static"
+  path: "/assets/materials/gl_shadow_static.material"
+}

@@ -1,241 +1,135 @@
--- Custom high-quality render script for Project_GL (Scrap Pit).
--- Features:
--- - Multi-pass rendering: Opaque 3D models -> Soft Alpha Shadows -> Particle FX -> GUI
--- - Depth-tested, non-masking soft contact shadows (eliminates z-fighting & hard polygon seams)
--- - High-DPI support & camera projection management
+-- Рендер Scrap Pit: небо, непрозрачные модели, плоские тени через стенсил,
+-- пятна под ногами, следы клинков и частицы, интерфейс.
+--
+-- msg.post("@render:", "set_theme", { id = "scrap_pit" })   -- data/themes_db.lua
+-- msg.post("@render:", "set_quality", { shadows = false })  -- без силуэтов
 
-local MSG_CLEAR_COLOR =         hash("clear_color")
-local MSG_WINDOW_RESIZED =      hash("window_resized")
-local MSG_SET_VIEW_PROJ =       hash("set_view_projection")
-local MSG_SET_CAMERA_PROJ =     hash("use_camera_projection")
-local MSG_USE_STRETCH_PROJ =    hash("use_stretch_projection")
-local MSG_USE_FIXED_PROJ =      hash("use_fixed_projection")
-local MSG_USE_FIXED_FIT_PROJ =  hash("use_fixed_fit_projection")
+local themes = require("data.themes_db")
 
-local DEFAULT_NEAR = -1
-local DEFAULT_FAR =   1
-local DEFAULT_ZOOM =  1
+local CONSTANTS = { "sun_dir", "sun_color", "sky_color", "ground_color", "rim_color", "fog_color", "fog_params",
+	"sky_top", "sky_mid", "sun_disc", "sky_extra", "shadow_color" }
 
-local function get_fixed_projection(camera, state)
-    camera.zoom = camera.zoom or DEFAULT_ZOOM
-    local projected_width = state.window_width / camera.zoom
-    local projected_height = state.window_height / camera.zoom
-    local left = -(projected_width - state.width) / 2
-    local bottom = -(projected_height - state.height) / 2
-    local right = left + projected_width
-    local top = bottom + projected_height
-    return vmath.matrix4_orthographic(left, right, bottom, top, camera.near, camera.far)
-end
-
-local function get_fixed_fit_projection(camera, state)
-    camera.zoom = math.min(state.window_width / state.width, state.window_height / state.height)
-    return get_fixed_projection(camera, state)
-end
-
-local function get_stretch_projection(camera, state)
-    return vmath.matrix4_orthographic(0, state.width, 0, state.height, camera.near, camera.far)
-end
-
-local function get_gui_projection(camera, state)
-    return vmath.matrix4_orthographic(0, state.window_width, 0, state.window_height, camera.near, camera.far)
-end
-
-local function update_clear_color(state, color)
-    if color then
-        state.clear_buffers[graphics.BUFFER_TYPE_COLOR0_BIT] = color
-    end
-end
-
-local function update_camera(camera, state)
-    if camera.projection_fn then
-        camera.proj = camera.projection_fn(camera, state)
-        camera.options.frustum = camera.proj * camera.view
-    end
-end
-
-local function update_state(state)
-    state.window_width = render.get_window_width()
-    state.window_height = render.get_window_height()
-    state.valid = state.window_width > 0 and state.window_height > 0
-    if not state.valid then
-        return false
-    end
-    if state.window_width == state.prev_window_width and state.window_height == state.prev_window_height then
-        return true
-    end
-    state.prev_window_width = state.window_width
-    state.prev_window_height = state.window_height
-    state.width = render.get_width()
-    state.height = render.get_height()
-    for _, camera in pairs(state.cameras) do
-        update_camera(camera, state)
-    end
-    return true
-end
-
-local function init_camera(camera, projection_fn, near, far, zoom)
-    camera.view = vmath.matrix4()
-    camera.near = near == nil and DEFAULT_NEAR or near
-    camera.far = far == nil and DEFAULT_FAR or far
-    camera.zoom = zoom == nil and DEFAULT_ZOOM or zoom
-    camera.projection_fn = projection_fn
-end
-
-local function create_predicates(...)
-    local arg = {...}
-    local predicates = {}
-    for _, predicate_name in pairs(arg) do
-        predicates[predicate_name] = render.predicate({predicate_name})
-    end
-    return predicates
-end
-
-local function create_camera(state, name, is_main_camera)
-    local camera = {}
-    camera.options = {}
-    state.cameras[name] = camera
-    if is_main_camera then
-        state.main_camera = camera
-    end
-    return camera
-end
-
-local function create_state()
-    local state = {}
-    local color = vmath.vector4(0, 0, 0, 0)
-    color.x = sys.get_config_number("render.clear_color_red", 0.64)
-    color.y = sys.get_config_number("render.clear_color_green", 0.48)
-    color.z = sys.get_config_number("render.clear_color_blue", 0.34)
-    color.w = sys.get_config_number("render.clear_color_alpha", 1.0)
-    state.clear_buffers = {
-        [graphics.BUFFER_TYPE_COLOR0_BIT] = color,
-        [graphics.BUFFER_TYPE_DEPTH_BIT] = 1,
-        [graphics.BUFFER_TYPE_STENCIL_BIT] = 0
-    }
-    state.cameras = {}
-    return state
-end
-
-local function set_camera_world(state)
-    local camera_components = camera.get_cameras()
-    if #camera_components > 0 then
-        for i = #camera_components, 1, -1 do
-            if camera.get_enabled(camera_components[i]) then
-                local camera_component = state.cameras.camera_component
-                camera_component.camera = camera_components[i]
-                render.set_camera(camera_component.camera, { use_frustum = true })
-                return camera_component.options
-            end
-        end
-    end
-
-    local camera_world = state.cameras.camera_world
-    render.set_view(camera_world.view)
-    render.set_projection(camera_world.proj)
-    return camera_world.options
-end
-
-local function reset_camera_world(state)
-    if state.cameras.camera_component.camera then
-        state.cameras.camera_component.camera = nil
-        render.set_camera()
-    end
+local function set_theme(self, id)
+	local t = themes[id] or themes.scrap_pit
+	for _, name in ipairs(CONSTANTS) do
+		local c = t[name]
+		local value = vmath.vector4(c[1], c[2], c[3], c[4])
+		if name == "sun_dir" then
+			local d = vmath.normalize(vmath.vector3(c[1], c[2], c[3]))
+			value = vmath.vector4(d.x, d.y, d.z, 0)
+		end
+		self.constants[name] = value
+	end
+	local f = t.fog_color
+	self.clear[graphics.BUFFER_TYPE_COLOR0_BIT] = vmath.vector4(f[1], f[2], f[3], 1)
 end
 
 function init(self)
-    self.predicates = create_predicates("tile", "gui", "particle", "model", "shadow", "debug_text")
-
-    local state = create_state()
-    self.state = state
-
-    local camera_world = create_camera(state, "camera_world", true)
-    init_camera(camera_world, get_stretch_projection)
-    local camera_gui = create_camera(state, "camera_gui")
-    init_camera(camera_gui, get_gui_projection)
-    local camera_component = create_camera(state, "camera_component")
-    update_state(state)
+	self.pred = {}
+	for _, name in ipairs({ "sky", "model", "caster", "caster_s", "shadow", "fx", "tile", "particle", "gui", "debug_text" }) do
+		self.pred[name] = render.predicate({ name })
+	end
+	self.constants = render.constant_buffer()
+	self.clear = {
+		[graphics.BUFFER_TYPE_COLOR0_BIT] = vmath.vector4(0, 0, 0, 1),
+		[graphics.BUFFER_TYPE_DEPTH_BIT] = 1,
+		[graphics.BUFFER_TYPE_STENCIL_BIT] = 0,
+	}
+	self.shadows = true
+	self.time = 0
+	self.gui_view = vmath.matrix4()
+	set_theme(self, "scrap_pit")
 end
 
-function update(self)
-    local state = self.state
-    if not state.valid then
-        if not update_state(state) then
-            return
-        end
-    end
+local function camera_on()
+	local cameras = camera.get_cameras()
+	for i = #cameras, 1, -1 do
+		if camera.get_enabled(cameras[i]) then
+			render.set_camera(cameras[i], { use_frustum = true })
+			return true
+		end
+	end
+	return false
+end
 
-    local predicates = self.predicates
+function update(self, dt)
+	local w, h = render.get_window_width(), render.get_window_height()
+	if w <= 0 or h <= 0 then return end
+	self.time = (self.time + (dt or 1 / 60)) % 1000
+	self.constants.sp_time = vmath.vector4(self.time, 0, 0, 0)
+	local pred, draw = self.pred, { constants = self.constants }
 
-    -- 1. Clear Screen Buffers
-    render.set_depth_mask(true)
-    render.set_stencil_mask(0xff)
-    render.clear(state.clear_buffers)
+	render.set_depth_mask(true)
+	render.set_stencil_mask(0xff)
+	render.clear(self.clear)
+	render.set_viewport(0, 0, w, h)
 
-    -- 2. Setup Camera View and Projection
-    local draw_options_world = set_camera_world(state)
-    render.set_viewport(0, 0, state.window_width, state.window_height)
+	if camera_on() then
+		-- небо
+		render.disable_state(graphics.STATE_DEPTH_TEST)
+		render.set_depth_mask(false)
+		render.disable_state(graphics.STATE_CULL_FACE)
+		render.disable_state(graphics.STATE_BLEND)
+		render.draw(pred.sky, draw)
 
-    -- 3. Render OPAQUE 3D MODELS (characters, weapons, props, arena structures)
-    render.enable_state(graphics.STATE_DEPTH_TEST)
-    render.set_depth_mask(true)
-    render.enable_state(graphics.STATE_CULL_FACE)
-    render.disable_state(graphics.STATE_BLEND)
-    render.draw(predicates.model, draw_options_world)
+		-- непрозрачное
+		render.enable_state(graphics.STATE_DEPTH_TEST)
+		render.set_depth_mask(true)
+		render.enable_state(graphics.STATE_CULL_FACE)
+		render.draw(pred.model, draw)
 
-    -- 4. Render SOFT CONTACT SHADOWS (ground darkening with alpha blending)
-    -- Depth mask is disabled so overlapping shadow discs feather softly without clipping seams
-    render.set_depth_mask(false)
-    render.disable_state(graphics.STATE_CULL_FACE)
-    render.enable_state(graphics.STATE_BLEND)
-    render.set_blend_func(graphics.BLEND_FACTOR_SRC_ALPHA, graphics.BLEND_FACTOR_ONE_MINUS_SRC_ALPHA)
-    render.draw(predicates.shadow, draw_options_world)
-    render.set_depth_mask(true)
+		-- тени: каждый пиксель пола темнеется один раз
+		render.set_depth_mask(false)
+		render.disable_state(graphics.STATE_CULL_FACE)
+		render.enable_state(graphics.STATE_BLEND)
+		render.set_blend_func(graphics.BLEND_FACTOR_SRC_ALPHA, graphics.BLEND_FACTOR_ONE_MINUS_SRC_ALPHA)
+		if self.shadows then
+			render.enable_state(graphics.STATE_STENCIL_TEST)
+			render.set_stencil_func(graphics.COMPARE_FUNC_EQUAL, 0, 0xff)
+			render.set_stencil_op(graphics.STENCIL_OP_KEEP, graphics.STENCIL_OP_KEEP, graphics.STENCIL_OP_INCR)
+			render.enable_material("shadow_skin")
+			render.draw(pred.caster, draw)
+			render.disable_material()
+			render.enable_material("shadow_static")
+			render.draw(pred.caster_s, draw)
+			render.disable_material()
+			render.disable_state(graphics.STATE_STENCIL_TEST)
+		end
+		render.draw(pred.shadow, draw)
 
-    -- 5. Render PARTICLES & TRANSPARENT FX (sparks, dust, blood shards, weapon arcs)
-    render.set_depth_mask(false)
-    render.draw(predicates.tile, draw_options_world)
-    render.draw(predicates.particle, draw_options_world)
-    render.disable_state(graphics.STATE_DEPTH_TEST)
+		-- следы, частицы
+		render.draw(pred.fx, draw)
+		render.draw(pred.tile, draw)
+		render.draw(pred.particle, draw)
 
-    -- 6. Debug 3D
-    render.draw_debug3d()
+		render.disable_state(graphics.STATE_DEPTH_TEST)
+		render.draw_debug3d()
+		render.set_camera()
+	end
 
-    reset_camera_world(state)
-
-    -- 7. Render GUI
-    local camera_gui = state.cameras.camera_gui
-    render.set_view(camera_gui.view)
-    render.set_projection(camera_gui.proj)
-
-    render.enable_state(graphics.STATE_STENCIL_TEST)
-    render.draw(predicates.gui, camera_gui.options)
-    render.draw(predicates.debug_text, camera_gui.options)
-    render.disable_state(graphics.STATE_STENCIL_TEST)
-    render.disable_state(graphics.STATE_BLEND)
+	-- интерфейс
+	render.disable_state(graphics.STATE_DEPTH_TEST)
+	render.disable_state(graphics.STATE_CULL_FACE)
+	render.set_depth_mask(false)
+	render.enable_state(graphics.STATE_BLEND)
+	render.set_blend_func(graphics.BLEND_FACTOR_SRC_ALPHA, graphics.BLEND_FACTOR_ONE_MINUS_SRC_ALPHA)
+	render.set_view(self.gui_view)
+	render.set_projection(vmath.matrix4_orthographic(0, w, 0, h, -1, 1))
+	render.enable_state(graphics.STATE_STENCIL_TEST)
+	render.set_stencil_mask(0xff)
+	render.draw(pred.gui)
+	render.draw(pred.debug_text)
+	render.disable_state(graphics.STATE_STENCIL_TEST)
+	render.disable_state(graphics.STATE_BLEND)
+	render.set_depth_mask(true)
 end
 
 function on_message(self, message_id, message)
-    local state = self.state
-    local camera = state.main_camera
-
-    if message_id == MSG_CLEAR_COLOR then
-        update_clear_color(state, message.color)
-    elseif message_id == MSG_WINDOW_RESIZED then
-        update_state(state)
-    elseif message_id == MSG_SET_VIEW_PROJ then
-        camera.view = message.view
-        self.camera_projection = message.projection or vmath.matrix4()
-        update_camera(camera, state)
-    elseif message_id == MSG_SET_CAMERA_PROJ then
-        camera.projection_fn = function() return self.camera_projection end
-    elseif message_id == MSG_USE_STRETCH_PROJ then
-        init_camera(camera, get_stretch_projection, message.near, message.far)
-        update_camera(camera, state)
-    elseif message_id == MSG_USE_FIXED_PROJ then
-        init_camera(camera, get_fixed_projection, message.near, message.far, message.zoom)
-        update_camera(camera, state)
-    elseif message_id == MSG_USE_FIXED_FIT_PROJ then
-        init_camera(camera, get_fixed_fit_projection, message.near, message.far)
-        update_camera(camera, state)
-    end
+	if message_id == hash("set_theme") then
+		set_theme(self, message.id)
+	elseif message_id == hash("set_quality") then
+		self.shadows = message.shadows ~= false
+	elseif message_id == hash("clear_color") then
+		self.clear[graphics.BUFFER_TYPE_COLOR0_BIT] = message.color
+	end
 end

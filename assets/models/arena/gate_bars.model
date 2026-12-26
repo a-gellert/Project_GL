@@ -1,0 +1,6 @@
+mesh: "/assets/models/arena/gate_bars.glb"
+name: "gate_bars"
+materials {
+  name: "M_world"
+  material: "/assets/materials/gl_world.material"
+}

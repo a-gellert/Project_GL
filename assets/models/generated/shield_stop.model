@@ -1,9 +1,0 @@
-mesh: "/assets/models/generated/shield_stop.glb"
-name: "{{NAME}}"
-materials {
-  name: "default"
-  material: "/assets/materials/palette.material"
-}
-skeleton: ""
-animations: ""
-default_animation: ""

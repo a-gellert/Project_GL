@@ -3,4 +3,24 @@ instances {
   id: "main"
   prototype: "/main/main.go"
 }
+instances {
+  id: "camera"
+  prototype: "/main/camera.go"
+}
+instances {
+  id: "factories"
+  prototype: "/main/factories.go"
+}
+instances {
+  id: "sets"
+  prototype: "/main/sets.go"
+}
+instances {
+  id: "audio"
+  prototype: "/main/audio.go"
+}
+instances {
+  id: "ui"
+  prototype: "/main/ui.go"
+}
 scale_along_z: 0

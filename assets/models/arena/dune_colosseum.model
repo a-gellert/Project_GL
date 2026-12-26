@@ -1,0 +1,6 @@
+mesh: "/assets/models/arena/dune_colosseum.glb"
+name: "dune_colosseum"
+materials {
+  name: "M_world"
+  material: "/assets/materials/gl_world.material"
+}

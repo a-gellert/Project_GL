@@ -1,0 +1,163 @@
+-- Осмотр моделей в движке. Сценарий берётся из window.__view строкой
+-- "ключ=значение&..." и применяется на лету, одна сборка даёт много снимков.
+--   fits=имя,имя   наборы бойцов в ряд (см. SETS)     clip=1h_right
+--   cursor=0.4     кадр клипа (без него клип играет)  yaw=30
+--   dist=6 height=1.6 pitch=12 look=1.0               камера
+--   arena=scrap_pit|none  cheer=1  theme=camp
+--   orbit=90 (камера вокруг точки fx,fz)
+
+local parts = require("data.gen.fighter_parts")
+
+local BASE = { "body_upper", "body_lower", "head" }
+local SETS = {
+	legion = { "face_angry", "helm_legion", "torso_plate", "arm_plate", "legs_skirt", "boots_leather", "w_gladius", "s_scutum" },
+	bucket = { "face_angry", "helm_bucket", "torso_straps", "arm_wraps", "legs_loin", "boots_leather", "w_pipe", "s_stop" },
+	brute = { "face_grim", "hair_mohawk", "beard_full", "torso_tire", "arm_tire", "legs_pants", "boots_steel", "w_sledge" },
+	murmillo = { "face_mad", "helm_murmillo", "torso_chain", "arm_spikes", "legs_plates", "boots_wraps", "w_trident", "s_lid", "back_cape" },
+}
+
+local ARENA_R = { scrap_pit = 15, dune_colosseum = 17, grand_reactor = 19 }
+local TRAILS = { "2h_spin", "1h_jump" }
+for _, fam in ipairs({ "1h", "2h", "dual" }) do
+	for _, dir in ipairs({ "right", "left", "over", "thrust" }) do TRAILS[#TRAILS + 1] = fam .. "_" .. dir end
+end
+
+local function parse(s)
+	local t = {}
+	for k, v in string.gmatch(s, "([%w_]+)=([^&]+)") do t[k] = v end
+	return t
+end
+
+-- имя "rN" — случайный набор с зерном N (проверка пересечений деталей)
+local function random_set(name)
+	local seed = tonumber(name:match("^r(%d+)$"))
+	if not seed then return nil end
+	math.randomseed(seed)
+	local names = {}
+	for p in pairs(parts) do names[#names + 1] = p end
+	table.sort(names)
+	local function pick(prefix)
+		local c = {}
+		for _, p in ipairs(names) do
+			if p:sub(1, #prefix) == prefix then c[#c + 1] = p end
+		end
+		return c[math.random(#c)]
+	end
+	local set = { pick("face_"), pick("torso_"), pick("arm_"), pick("legs_"), pick("boots_"), pick("s_") }
+	local weapons = { "w_gladius", "w_machete", "w_mace", "w_wrench", "w_bat", "w_pipe", "w_signaxe" }
+	set[#set + 1] = weapons[math.random(#weapons)]
+	if math.random() < 0.7 then set[#set + 1] = pick("helm_") else set[#set + 1] = pick("hair_") end
+	if math.random() < 0.35 then set[#set + 1] = pick("beard_") end
+	if math.random() < 0.6 then set[#set + 1] = pick("back_") end
+	return set
+end
+
+local function spawn(self, names)
+	for _, f in ipairs(self.fighters) do
+		go.delete(f.id)
+		go.delete(f.trail)
+	end
+	self.fighters = {}
+	local n = #names
+	for i, name in ipairs(names) do
+		local x = ((n + 1) * 0.5 - i) * tonumber(self.view.gap or 1.5)
+		local id = factory.create("#fighter_factory", vmath.vector3(x, 0, 0))
+		local url = msg.url(nil, id, "model")
+		local on = {}
+		for _, p in ipairs(BASE) do on[p] = true end
+		for _, p in ipairs(random_set(name) or SETS[name] or {}) do on[p] = true end
+		for p in pairs(parts) do
+			model.set_mesh_enabled(url, p, on[p] == true)
+		end
+		local trail = factory.create("#trail_factory", vmath.vector3(x, 0, 0))
+		self.fighters[#self.fighters + 1] = { id = id, url = url, trail = trail }
+	end
+end
+
+local function apply(self)
+	local v = self.view
+	local yaw = math.rad(tonumber(v.yaw or 20))
+	for _, f in ipairs(self.fighters) do
+		go.set_rotation(vmath.quat_rotation_y(yaw), f.id)
+		go.set_rotation(vmath.quat_rotation_y(yaw), f.trail)
+		local clip = v.clip or "idle_1h"
+		local turl = msg.url(nil, f.trail, "model")
+		for _, n in ipairs(TRAILS) do
+			model.set_mesh_enabled(turl, "trail_" .. n, n == clip and v.cursor ~= nil)
+		end
+		go.set(turl, "trail", vmath.vector4(tonumber(v.cursor or 0), 0.2, 0.8, 0.85))
+		if v.cursor then
+			model.play_anim(f.url, clip, go.PLAYBACK_ONCE_FORWARD, { playback_rate = 0, offset = tonumber(v.cursor) })
+		else
+			model.play_anim(f.url, clip, go.PLAYBACK_LOOP_FORWARD)
+		end
+	end
+	local dist = tonumber(v.dist or 6)
+	local look = tonumber(v.look or 1.0)
+	local pitch = math.rad(tonumber(v.pitch or 10))
+	local orbit = math.rad(tonumber(v.orbit or 0))
+	local fx, fz = tonumber(v.fx or 0), tonumber(v.fz or 0)
+	local flat = math.cos(pitch) * dist
+	go.set_position(vmath.vector3(fx + math.sin(orbit) * flat, look + math.sin(pitch) * dist, fz + math.cos(orbit) * flat), "camera")
+	go.set_rotation(vmath.quat_rotation_y(orbit) * vmath.quat_rotation_x(-pitch), "camera")
+
+	local arena = v.arena or "scrap_pit"
+	if arena ~= self.arena then
+		for _, id in ipairs(self.arena_ids) do go.delete(id) end
+		self.arena_ids, self.arena = {}, arena
+		if arena ~= "none" then
+			local main = factory.create("#" .. arena .. "_factory")
+			self.arena_ids[1] = main
+			local R = ARENA_R[arena]
+			if R then
+				for _, z in ipairs({ -R - 0.3, R + 0.3 }) do
+					self.arena_ids[#self.arena_ids + 1] = factory.create("#gate_bars_factory", vmath.vector3(0, 0, z))
+				end
+			end
+			msg.post("@render:", "set_theme", { id = arena })
+		end
+	end
+	if v.proj then
+		for i, n in ipairs({ "projectile_bolt", "projectile_javelin", "projectile_net", "blob_shadow" }) do
+			factory.create("#" .. n .. "_factory", vmath.vector3((i - 2.5) * 0.9, n == "blob_shadow" and 0.01 or 1.0, 1.2),
+				vmath.quat_rotation_y(math.rad(60)))
+		end
+		self.view.proj = nil
+	end
+	if v.theme then msg.post("@render:", "set_theme", { id = v.theme }) end
+	if v.cheer and arena ~= "none" and arena ~= "camp" then
+		go.set(msg.url(nil, self.arena_ids[1], "crowd"), "cheer", vmath.vector4(tonumber(v.cheer), 0, 0, 0))
+	end
+end
+
+local function run(self, text)
+	local v = parse(text)
+	for k, x in pairs(v) do self.view[k] = x end
+	if v.nocursor then self.view.cursor = nil end
+	if v.fits or #self.fighters == 0 then
+		local names = {}
+		for n in string.gmatch(self.view.fits or "legion,bucket,brute,murmillo", "[%w_]+") do names[#names + 1] = n end
+		spawn(self, names)
+	end
+	apply(self)
+end
+
+function init(self)
+	self.fighters = {}
+	self.arena_ids = {}
+	self.view = {}
+	self.timer = 0
+	msg.post("camera#camera", "acquire_camera_focus")
+	msg.post("@render:", "clear_color", { color = vmath.vector4(0.62, 0.66, 0.74, 1) })
+	run(self, "")
+	if html5 then html5.run("window.pitReady && window.pitReady()") end
+end
+
+function update(self, dt)
+	self.timer = self.timer + dt
+	if html5 and self.timer > 0.2 then
+		self.timer = 0
+		local s = html5.run("(function(){var c=window.__view||'';window.__view='';return String(c)})()")
+		if s and s ~= "" then run(self, s) end
+	end
+end

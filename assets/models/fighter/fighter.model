@@ -1,0 +1,10 @@
+mesh: "/assets/models/fighter/fighter.glb"
+name: "fighter"
+skeleton: "/assets/models/fighter/fighter.glb"
+animations: "/assets/models/fighter/fighter_anims.glb"
+default_animation: "idle_1h"
+materials {
+  name: "M_fighter"
+  material: "/assets/materials/gl_fighter.material"
+}
+create_go_bones: false

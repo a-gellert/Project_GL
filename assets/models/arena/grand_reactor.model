@@ -1,0 +1,6 @@
+mesh: "/assets/models/arena/grand_reactor.glb"
+name: "grand_reactor"
+materials {
+  name: "M_world"
+  material: "/assets/materials/gl_world.material"
+}

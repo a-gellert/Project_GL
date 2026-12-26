@@ -1,0 +1,6 @@
+mesh: "/assets/models/arena/grand_reactor_cover.glb"
+name: "grand_reactor_cover"
+materials {
+  name: "M_cover"
+  material: "/assets/materials/gl_cover.material"
+}

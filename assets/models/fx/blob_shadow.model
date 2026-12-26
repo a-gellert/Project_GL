@@ -1,0 +1,6 @@
+mesh: "/assets/models/fx/blob_shadow.glb"
+name: "blob_shadow"
+materials {
+  name: "M_blob"
+  material: "/assets/materials/gl_blob.material"
+}

@@ -1,9 +1,0 @@
-mesh: "/assets/models/generated/weapon_hammer.glb"
-name: "{{NAME}}"
-materials {
-  name: "default"
-  material: "/assets/materials/palette.material"
-}
-skeleton: ""
-animations: ""
-default_animation: ""

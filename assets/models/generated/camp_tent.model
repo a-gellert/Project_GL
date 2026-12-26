@@ -1,9 +1,0 @@
-mesh: "/assets/models/generated/camp_tent.glb"
-name: "{{NAME}}"
-materials {
-  name: "default"
-  material: "/assets/materials/palette_vc.material"
-}
-skeleton: ""
-animations: ""
-default_animation: ""

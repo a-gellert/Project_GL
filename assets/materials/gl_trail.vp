@@ -1,0 +1,29 @@
+#version 140
+
+// След клинка: position — рукоять, normal — направление клинка,
+// color.r — время клипа, color.g — доля длины клинка.
+
+in highp vec4 position;
+in mediump vec3 normal;
+in mediump vec4 color;
+
+out mediump float var_age;
+out mediump float var_g;
+out mediump vec2 var_fade;   // длина хвоста, прозрачность
+
+uniform vs_uniforms
+{
+    highp mat4 mtx_world;
+    highp mat4 mtx_view;
+    highp mat4 mtx_proj;
+    mediump vec4 trail;      // голова (время клипа), длина хвоста, длина клинка, прозрачность
+};
+
+void main()
+{
+    vec3 p = position.xyz + normalize(normal) * color.g * trail.z;
+    var_age = trail.x - color.r;
+    var_g = color.g;
+    var_fade = vec2(max(trail.y, 0.001), trail.w);
+    gl_Position = mtx_proj * (mtx_view * (mtx_world * vec4(p, 1.0)));
+}

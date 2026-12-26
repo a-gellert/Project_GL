@@ -1,0 +1,6 @@
+mesh: "/assets/models/arena/scrap_pit_crowd.glb"
+name: "scrap_pit_crowd"
+materials {
+  name: "M_crowd"
+  material: "/assets/materials/gl_crowd.material"
+}

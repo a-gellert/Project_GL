@@ -1,0 +1,6 @@
+mesh: "/assets/models/arena/grand_reactor_crowd.glb"
+name: "grand_reactor_crowd"
+materials {
+  name: "M_crowd"
+  material: "/assets/materials/gl_crowd.material"
+}

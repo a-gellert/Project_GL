@@ -1,0 +1,6 @@
+mesh: "/assets/models/fx/projectile_net.glb"
+name: "projectile_net"
+materials {
+  name: "M_world"
+  material: "/assets/materials/gl_world.material"
+}

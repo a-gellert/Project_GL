@@ -1,0 +1,38 @@
+#version 140
+
+// Боец: GPU-скиннинг, цвет и код поверхности из цвета вершин.
+
+in highp vec4 position;
+in mediump vec3 normal;
+in mediump vec4 color;
+in mediump vec4 bone_weights;
+in mediump vec4 bone_indices;
+
+out mediump vec3 var_normal;
+out highp vec3 var_eye;
+out highp vec3 var_local;
+out mediump vec4 var_color;
+
+uniform vs_uniforms
+{
+    highp mat4 mtx_world;
+    highp mat4 mtx_view;
+    highp mat4 mtx_proj;
+    mediump vec4 animation_data;
+};
+
+#include "/builtins/materials/skinning.glsl"
+
+void main()
+{
+    vec4 p = get_skinned_position(position);
+    vec3 n = get_skinned_normal(normal);
+    vec4 world = mtx_world * vec4(p.xyz, 1.0);
+    // позиция камеры из матрицы вида
+    vec3 cam = -(mtx_view[3].xyz * mat3(mtx_view));
+    var_eye = cam - world.xyz;
+    var_normal = normalize(mat3(mtx_world) * n);
+    var_local = position.xyz;
+    var_color = color;
+    gl_Position = mtx_proj * (mtx_view * world);
+}

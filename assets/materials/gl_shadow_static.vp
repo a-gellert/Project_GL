@@ -1,0 +1,23 @@
+#version 140
+
+// Плоская тень неподвижного укрытия.
+
+in highp vec4 position;
+
+uniform vs_uniforms
+{
+    highp mat4 mtx_world;
+    highp mat4 mtx_view;
+    highp mat4 mtx_proj;
+    mediump vec4 sun_dir;
+};
+
+void main()
+{
+    vec4 world = mtx_world * vec4(position.xyz, 1.0);
+    vec3 l = sun_dir.xyz;
+    float h = max(world.y - 0.0, 0.0);
+    world.xz -= l.xz * (h / max(l.y, 0.35));
+    world.y = 0.015;
+    gl_Position = mtx_proj * (mtx_view * world);
+}

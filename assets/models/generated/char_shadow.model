@@ -1,9 +1,0 @@
-mesh: "/assets/models/generated/char_shadow.glb"
-name: "{{NAME}}"
-materials {
-  name: "default"
-  material: "/assets/materials/shadow.material"
-}
-skeleton: ""
-animations: ""
-default_animation: ""

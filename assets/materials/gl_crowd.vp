@@ -1,0 +1,38 @@
+#version 140
+
+// Зрители: подпрыгивают в вершинном шейдере. texcoord0.x — фаза зрителя,
+// cheer.x — насколько ревёт толпа (ставит игра), sp_time — render-скрипт.
+
+in highp vec4 position;
+in mediump vec3 normal;
+in mediump vec4 color;
+in mediump vec2 texcoord0;
+
+out mediump vec3 var_normal;
+out highp vec3 var_eye;
+out mediump vec4 var_color;
+
+uniform vs_uniforms
+{
+    highp mat4 mtx_world;
+    highp mat4 mtx_view;
+    highp mat4 mtx_proj;
+    mediump vec4 cheer;
+    highp vec4 sp_time;
+};
+
+void main()
+{
+    float ph = texcoord0.x * 6.2831853;
+    float c = clamp(cheer.x, 0.0, 1.0);
+    float speed = 2.2 + 1.6 * fract(texcoord0.x * 7.31);
+    float calm = 0.025 * abs(sin(sp_time.x * speed * 0.6 + ph));
+    float wild = 0.30 * abs(sin(sp_time.x * (speed + 4.0) + ph));
+    vec4 world = mtx_world * vec4(position.xyz, 1.0);
+    world.y += mix(calm, wild, c * (0.6 + 0.4 * fract(texcoord0.x * 3.7)));
+    vec3 cam = -(mtx_view[3].xyz * mat3(mtx_view));
+    var_eye = cam - world.xyz;
+    var_normal = normalize(mat3(mtx_world) * normal);
+    var_color = color;
+    gl_Position = mtx_proj * (mtx_view * world);
+}
