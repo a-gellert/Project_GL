@@ -332,27 +332,9 @@ embedded_components {
   ""
 }
 embedded_components {
-  id: "music_camp"
-  type: "sound"
-  data: "sound: \"/assets/audio/music_camp.ogg\"\n"
-  "looping: 1\n"
-  "group: \"master\"\n"
-  "gain: 1.0\n"
-  ""
-}
-embedded_components {
   id: "music_fight"
   type: "sound"
   data: "sound: \"/assets/audio/music_fight.ogg\"\n"
-  "looping: 1\n"
-  "group: \"master\"\n"
-  "gain: 1.0\n"
-  ""
-}
-embedded_components {
-  id: "music_fight2"
-  type: "sound"
-  data: "sound: \"/assets/audio/music_fight2.ogg\"\n"
   "looping: 1\n"
   "group: \"master\"\n"
   "gain: 1.0\n"

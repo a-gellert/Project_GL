@@ -4,6 +4,7 @@ local cam = require("modules.view.camera")
 local fighter = require("modules.view.fighter")
 local fx = require("modules.view.fx")
 local trail = require("modules.view.trail")
+local sets = require("modules.view.sets")
 local audio = require("modules.platform.audio")
 local C = require("modules.battle.combat")
 local i18n = require("modules.platform.i18n")
@@ -14,6 +15,7 @@ local free, views, shots, vents = {}, {}, {}, {}
 local match
 local stop_t, slow_t, slow_k = 0, 0, 1
 local FACTORY = {}
+local crowd, crowd_set = 0.15, -1 -- рёв трибун и то, что уже передано декорации
 
 function M.init(f) FACTORY = f end
 
@@ -52,7 +54,7 @@ end
 function M.start(m)
 	M.stop()
 	match = m
-	stop_t, slow_t = 0, 0
+	stop_t, slow_t, crowd_set = 0, 0, -1
 	for _, u in ipairs(m.w.units) do add(u) end
 	for i, v in ipairs(m.w.vents) do
 		local p = vmath.vector3(v.x, 0.1, v.z)
@@ -231,14 +233,13 @@ function M.on_event(e)
 end
 
 -- ================================================================= ТРИБУНЫ
-local crowd, crowd_set = 0.15, -1
 function M.crowd(n) crowd = math.max(crowd, n) end
 function M.crowd_level() return crowd end
 local function update_crowd(dt)
 	crowd = crowd + (0.15 - crowd) * (1 - math.exp(-0.7 * dt))
-	if M.crowd_url and math.abs(crowd - crowd_set) > 0.02 then
+	if math.abs(crowd - crowd_set) > 0.02 then
 		crowd_set = crowd
-		pcall(go.set, M.crowd_url, "cheer", vmath.vector4(crowd, 0, 0, 0))
+		sets.cheer(crowd)
 	end
 end
 

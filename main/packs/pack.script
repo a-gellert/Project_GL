@@ -1,0 +1,25 @@
+-- Докачанный пакет: декорации создаются здесь, потому что фабрика работает только в своей коллекции.
+-- Просит modules/view/sets.lua, ответ приходит в main/main.script.
+local MAIN = "main:/main#main"
+
+function init(self) msg.post(MAIN, "pack_on") end
+
+local function drop(self)
+	if self.id then go.delete(self.id) end
+	if self.name then factory.unload("#" .. self.name) end
+	self.id, self.name = nil, nil
+end
+
+function on_message(self, id, m)
+	if id == hash("show") then
+		drop(self)
+		self.want = m.name
+		factory.load("#" .. m.name, function(self, _, ok)
+			if self.want ~= m.name then return end
+			self.want = nil
+			if ok then self.name, self.id = m.name, factory.create("#" .. m.name) end
+			msg.post(MAIN, "set_on", { name = m.name, ok = ok })
+		end)
+	elseif id == hash("drop") then self.want = nil drop(self)
+	elseif id == hash("cheer") and self.id then go.set(msg.url(nil, self.id, "crowd"), "cheer", m.v) end
+end

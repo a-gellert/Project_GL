@@ -9,7 +9,7 @@ textures {
 }
 textures {
   name: "items"
-  texture: "/assets/icons/items.atlas"
+  texture: "/assets/ui/ui.atlas"
 }
 material: "/builtins/materials/gui.material"
 adjust_reference: ADJUST_REFERENCE_DISABLED

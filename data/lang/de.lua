@@ -2,7 +2,7 @@ return {
 	you = "Du", ["level_n"] = "Stufe %d", ["xp_n"] = "%d EP", scrap_short = "Schrott", gears_short = "Räder", gears = "Zahnräder",
 	settings = "Optionen", pause = "Pause", resume = "Weiter", give_up = "Aufgeben", on = "an", off = "aus", language = "Sprache",
 	set_sound = "Sound", set_music = "Musik", set_assist = "Zielhilfe", set_shake = "Wackeln", set_shadow = "Schatten", set_left = "Linkshänder", set_sens = "Kameratempo",
-	rotate = "Dreh dein Handy", ad_fail = "Video lädt nicht", for_video = "für ein Video",
+	loading = "Wird geladen", ad_fail = "Video lädt nicht", for_video = "für ein Video",
 	credits = "Animationen: Kay Lousberg (KayKit, CC0). Icons: Lorc, Delapouite, Skoll, Sbed und andere, game-icons.net, CC BY 3.0. Schriften: Oswald und Russo One, OFL.",
 	m_gear = "Zeug", m_skills = "Skills", m_squad = "Trupp", m_looks = "Look", m_gift = "Tagesbonus", m_map = "Karte",
 	m_cup = "Turnier", m_brawl = "Prügel", m_horde = "Horde",

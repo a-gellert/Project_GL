@@ -7,8 +7,11 @@
 // Шаги: ready — дождаться игры | wait:<с> | until:<js>,<с> — ждать условия | shot:<имя> | js:<выражение> | expect:<js>
 //       tap:<кнопка> — по имени из window.__game.buttons | click:<x>,<y> | gui:<x>,<y> — в единицах интерфейса 1920×1080 | press / move / release:<x>,<y> — мышь
 //       down:<палец>,<x>,<y> | to:<палец>,<x>,<y> | up:<палец> — касания, несколько пальцев сразу
-//       key:<клавиша> | hold:<клавиша>,<с> | keydown / keyup:<клавиша> | size:<w>,<h> | hide | show | fps | prof | screencast:<имя>,<с>
+//       key:<клавиша> | hold:<клавиша>,<с> | keydown / keyup:<клавиша> | size:<w>,<h> | hide | show | fps | prof | calls | screencast:<имя>,<с>
 // Координаты — в точках страницы. --touch=1 — телефон: касания и мобильный User-Agent.
+// --lock=1 — захват мыши по правилам Safari: только внутри нажатия. Отказы считает window.__denied, отпускает __unlock().
+// --lose=<мс> — видеокарта один раз теряет контекст через столько после его создания; вернуть: js:__lost.restoreContext().
+// --webgl1=1 — браузер без WebGL 2: старые телефоны. --slow=4 — процессор во столько раз медленнее.
 // --platform=1 — подставная площадка с рекламой, покупками и таблицами (tools/web/fake_platform.js), журнал в window.__log.
 const fs = require('fs');
 const path = require('path');
@@ -25,7 +28,7 @@ if (!BUNDLE || BUNDLE.startsWith('--')) {
   console.error('usage: node tools/web_smoke.js <bundle_dir> <out_dir> [--size=WxH] [--steps=...]');
   process.exit(2);
 }
-const opt = { size: '1280x720', secs: '8', lang: '', steps: '', cfg: '', dpr: '1', save: '', platform: '', query: '', touch: '', gpu: '1', uncap: '' };
+const opt = { size: '1280x720', secs: '8', lang: '', steps: '', cfg: '', dpr: '1', save: '', platform: '', query: '', touch: '', gpu: '1', uncap: '', webgl1: '', slow: '', lose: '', lock: '' };
 for (const a of rest) {
   const m = a.match(/^--(\w+)=([\s\S]*)$/);
   if (m) opt[m[1]] = m[2];
@@ -97,6 +100,22 @@ function patchedIndex() {
 window.__smoke = 1; window.__log = [];
 ${opt.save ? `try { localStorage.setItem('__smoke_save', ${JSON.stringify(opt.save)}); } catch (e) {}` : ''}
 ${opt.platform ? 'window.__fake = 1;' : ''}
+${opt.webgl1 ? 'var __gc = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (t) { return t === "webgl2" ? null : __gc.apply(this, arguments); };' : ''}
+${opt.lock ? `(function () { // захват отдаётся только внутри нажатия; отказы — в window.__denied
+  var el = null, inside = false, fire = function () { document.dispatchEvent(new Event('pointerlockchange')); };
+  window.__denied = 0;
+  Object.defineProperty(document, 'pointerLockElement', { get: function () { return el; } });
+  ['mousedown', 'mouseup', 'keydown'].forEach(function (n) { window.addEventListener(n, function (e) { inside = e.key !== 'Escape'; setTimeout(function () { inside = false; }, 0); }, true); });
+  HTMLCanvasElement.prototype.requestPointerLock = function () {
+    if (!inside) { window.__denied++; return Promise.reject(new DOMException('Pointer lock requires a user gesture.', 'NotAllowedError')); }
+    el = this; setTimeout(fire, 0); return Promise.resolve();
+  };
+  document.exitPointerLock = window.__unlock = function () { if (el) { el = null; setTimeout(fire, 0); } };
+})();` : ''}
+${opt.lose ? `var __gl = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function () {
+  var c = __gl.apply(this, arguments);
+  if (c && this.id === 'canvas' && c.getExtension && !window.__lost && !sessionStorage.getItem('smoke_lost')) { sessionStorage.setItem('smoke_lost', 1); window.__lost = c.getExtension('WEBGL_lose_context'); setTimeout(function () { window.__lost.loseContext(); }, ${Number(opt.lose)}); }
+  return c; };` : ''}
 ${fs.existsSync(FAKE) ? fs.readFileSync(FAKE, 'utf8') : 'function __spy() {}'}
 </script>`;
   html = html.replace('<head>', '<head>\n' + boot)
@@ -223,6 +242,7 @@ srv.listen(PORT, '127.0.0.1', async () => {
   const TOUCH = opt.touch === '1';
   const metrics = (w, h) => cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: Number(opt.dpr), mobile: TOUCH });
   await metrics(VW, VH);
+  if (opt.slow) await cdp('Emulation.setCPUThrottlingRate', { rate: Number(opt.slow) });
   if (TOUCH) {
     await cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     await cdp('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36', platform: 'Linux armv8l' });
@@ -369,6 +389,23 @@ srv.listen(PORT, '127.0.0.1', async () => {
         const ms = Number(arg) || 2000;
         const v = await evalJs(`new Promise(resolve => { let n = 0; const t0 = performance.now(); function f(){ n++; if (performance.now() - t0 < ${ms}) requestAnimationFrame(f); else resolve(n / ((performance.now() - t0) / 1000)); } requestAnimationFrame(f); })`);
         console.log('fps:', typeof v === 'number' ? v.toFixed(1) : v);
+      } else if (cmd === 'calls') {
+        // сколько раз за кадр игра зовёт видеокарту
+        const v = await evalJs(`new Promise(resolve => {
+          const P = WebGL2RenderingContext.prototype, sum = {}, old = {}; let draws = 0;
+          for (const k of Object.getOwnPropertyNames(P)) {
+            const f = Object.getOwnPropertyDescriptor(P, k).value;
+            if (typeof f !== 'function') continue;
+            old[k] = f; P[k] = function () { sum[k] = (sum[k] || 0) + 1; return f.apply(this, arguments); };
+          }
+          let n = 0;
+          requestAnimationFrame(function f() {
+            if (++n < 60) return requestAnimationFrame(f);
+            for (const k in old) P[k] = old[k];
+            resolve(Object.entries(sum).map(e => [e[0], Math.round(e[1] / 60)]).filter(e => e[1]).sort((a, b) => b[1] - a[1]).slice(0, 12).map(e => e.join(' ')).join(' | '));
+          });
+        })`);
+        console.log('вызовов за кадр:', v);
       } else if (cmd === 'prof') {
         // куда уходит время процессора: самые дорогие функции
         await cdp('Profiler.enable');

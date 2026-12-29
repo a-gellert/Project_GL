@@ -14,7 +14,7 @@
                 position: fixed;
                 margin: 0;
                 padding: 0;
-                background-color: #060910;
+                background-color: #17110d;
                 color: #ffffff;
                 font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
                 overflow: hidden;
@@ -57,6 +57,18 @@
                 -moz-outline-style: none;
             }
 
+            #loader {
+                position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column;
+                align-items: center; justify-content: center; gap: 26px; transition: opacity .4s;
+                background: radial-gradient(circle at 50% 45%, #7a4a24 0%, #3a2314 48%, #150d08 100%);
+            }
+            #loader.off { opacity: 0; pointer-events: none; }
+            #loader b { font: 900 clamp(30px, 9vmin, 76px)/1 system-ui, sans-serif; letter-spacing: .06em; color: #ffcf5a; text-shadow: 0 5px 0 #5b2b08, 0 0 34px rgba(255, 140, 40, .45); }
+            #bar { width: min(58vmin, 380px); height: 18px; border-radius: 12px; background: #24160d; border: 3px solid #d9a441; padding: 2px; overflow: hidden; }
+            #fill { width: 4%; height: 100%; border-radius: 8px; background: linear-gradient(#ffd66b, #e8842c); transition: width .25s; }
+            #note { display: none; max-width: 80vmin; text-align: center; font: 700 18px/1.4 system-ui, sans-serif; }
+            #retry { display: none; padding: 14px 34px; border: 0; background: #ffb81c; color: #2a180b; font: 800 18px system-ui, sans-serif; border-radius: 14px; }
+
             body, div {
                 -webkit-tap-highlight-color: rgba(0,0,0,0);
                 -webkit-touch-callout: none;
@@ -70,13 +82,6 @@
                 window.globalThis = window;
             }
         </script>
-        <script>
-            // Браузер вправе не отдать мышь (страница не в фокусе, запрет площадки): играть можно и так, это не ошибка.
-            window.addEventListener('unhandledrejection', function (e) {
-                var r = e.reason || {};
-                if (/pointer ?lock|WrongDocument/i.test(r.name + ' ' + r.message)) e.preventDefault();
-            });
-        </script>
     </head>
     <body>
         <div id="app-container" class="canvas-app-container">
@@ -84,17 +89,28 @@
                 <h1>Running from local file ⚠️</h1>
                 <p>To test HTML5 builds, host them on a web server or upload to a web portal.</p>
             </div>
-            <div id="webgl-not-supported" style="display: none; margin: 3em; text-align: center;">
-                <h1>WebGL not supported ⚠️</h1>
-                <p>WebGL is not supported by your browser.</p>
-            </div>
             <div id="canvas-container" class="canvas-app-canvas-container">
                 <canvas id="canvas" class="canvas-app-canvas" tabindex="1" width="{{display.width}}" height="{{display.height}}"></canvas>
             </div>
+            <div id="loader">
+                <b>SCRAP PIT</b>
+                <div id="bar"><div id="fill"></div></div>
+                <div id="note"></div>
+                <button id="retry" type="button"></button>
+            </div>
         </div>
 
+        <script type="text/javascript" src="pit.js"></script>
         <script id="engine-loader" type="text/javascript" src="dmloader.js"></script>
         <script id="engine-setup" type="text/javascript"></script>
+        <script type="text/javascript">
+            ProgressView = {
+                addProgress: function () {},
+                updateProgress: function (p) { pitProgress(p); },
+                removeProgress: function () { pitProgress(100); }
+            };
+            CUSTOM_PARAMETERS['unsupported_webgl_callback'] = function () { pitFail(2); };
+        </script>
         <script id="engine-start" type="text/javascript">
             var runningFromFileWarning = document.getElementById("running-from-file-warning");
             if (window.location.href.startsWith("file://")) {
@@ -107,67 +123,33 @@
             }
         </script>
         <script id="poki-sdk-setup" type="text/javascript">
-            var isWasmLoaded = false;
-            var isPokiSDKInited = false;
-            var isLoadFinished = false;
+            var isWasmLoaded = false, isPokiSDKInited = false, isLoadFinished = false, isRunning = false;
 
+            // Poki считает загрузку законченной, когда на экране первый кадр игры: зовёт modules/platform/portal.lua.
             function poki_finish_loading() {
-                if (!isLoadFinished && window.PokiSDK) {
-                    isLoadFinished = true;
-                    try {
-                        PokiSDK.gameLoadingFinished();
-                    } catch (e) {
-                        console.warn("PokiSDK.gameLoadingFinished error:", e);
-                    }
-                }
+                if (isLoadFinished || !window.PokiSDK) return;
+                isLoadFinished = true;
+                try { PokiSDK.gameLoadingFinished(); } catch (e) { console.warn('PokiSDK.gameLoadingFinished error:', e); }
             }
             window.poki_game_loading_finished = poki_finish_loading;
 
-            var runFunc = function() {
-                if (isPokiSDKInited && isWasmLoaded) {
-                    Module.runApp("canvas");
-                }
-            };
+            // Ответ SDK может прийти и после того, как игра устала ждать: запускаемся один раз.
+            function runFunc() {
+                if (isRunning || !isPokiSDKInited || !isWasmLoaded) return;
+                isRunning = true;
+                Module.runApp('canvas');
+            }
+            function sdkDone() { isPokiSDKInited = true; runFunc(); }
 
-            Module['onRuntimeInitialized'] = function() {
-                isWasmLoaded = true;
-                runFunc();
-            };
+            Module['onRuntimeInitialized'] = function () { isWasmLoaded = true; runFunc(); };
 
             function poki_sdk_loaded() {
-                var data = {};
-                if (window.Progress && Progress.addListener) {
-                    Progress.addListener(function(percentage) {
-                        data.percentageDone = percentage / 100;
-                        if (!isLoadFinished && window.PokiSDK) {
-                            try { PokiSDK.gameLoadingProgress(data); } catch(e) {}
-                        }
-                        if (percentage >= 100 && !isLoadFinished) {
-                            poki_finish_loading();
-                        }
-                    });
-                }
-
-                if (window.PokiSDK) {
-                    PokiSDK.init().then(function() {
-                        isPokiSDKInited = true;
-                        runFunc();
-                    }, function() {
-                        isPokiSDKInited = true;
-                        runFunc();
-                    });
-                } else {
-                    isPokiSDKInited = true;
-                    runFunc();
-                }
+                ProgressUpdater.addListener(function (p) {
+                    if (!isLoadFinished && window.PokiSDK) { try { PokiSDK.gameLoadingProgress({ percentageDone: Math.min(1, p / 100) }); } catch (e) {} }
+                });
+                if (window.PokiSDK) PokiSDK.init().then(sdkDone, sdkDone); else sdkDone();
             }
-
-            setTimeout(function() {
-                if (!isPokiSDKInited) {
-                    isPokiSDKInited = true;
-                    runFunc();
-                }
-            }, 2000);
+            setTimeout(sdkDone, 2000);
         </script>
     </body>
 </html>

@@ -126,6 +126,7 @@ function M.game_ready()
     if st.ready then return end
     st.ready = true
     send("GAME_READY")
+    if poki.is_available() then poki.game_loading_finished() end
 end
 
 --- Active play: from the first input of a battle until a pause, a menu or its end.

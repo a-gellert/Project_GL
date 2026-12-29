@@ -1,0 +1,4 @@
+-- Картинки вещей для лагеря: 72 рисунка первому бою не нужны, интерфейс получает их вместе с лагерем.
+local app = require("modules.app")
+go.property("atlas", resource.atlas("/assets/icons/items.atlas"))
+function init(self) app.items_atlas = self.atlas end

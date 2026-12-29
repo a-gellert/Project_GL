@@ -37,6 +37,14 @@ python tools/build.py poki --zip       # Poki → poki.zip
 python tools/build.py bridge --bench --stage=bench   # для проверок: релизный движок с тестовыми командами
 ```
 
+Первый бой начинается, не дожидаясь остального: лагерь с картинками вещей и арены 2–3 лежат отдельно в `packs/*.zip`
+и качаются во время боя (`modules/view/packs.lua`, `main/packs`). Архив для площадки загружать целиком, вместе с папкой `packs`.
+
+Экран телефона может стоять и лежать: стоя панель лагеря внизу, боец над ней (`V.tall()`, `side()` в `gui/camp.lua`, `camp_shot` в `main/main.script`).
+
+Общий для обеих страниц код — `res/web/pit.js`: полоса загрузки, захват мыши внутри нажатия, предел разрешения на
+телефонах, перезапуск, если браузер отобрал видеокарту.
+
 Проект копируется во временную папку, `game.project` не меняется. Выпуск: [docs/RELEASE_YANDEX.md](docs/RELEASE_YANDEX.md).
 
 ## Проверки
@@ -51,12 +59,13 @@ luajit tools/test_controls.lua      # управление
 luajit tools/test_profile.lua       # сохранение и облако
 luajit tools/test_career.lua 1 3    # бот проходит карьеру: видно стены и нехватку денег
 node tools/web_smoke.js dist/web/bench captures --size=1280x720 --steps="ready;shot:boot"   # в невидимом браузере
+#   --lock=1 — захват мыши по правилам Safari, --lose=0 — потеря видеокарты при загрузке, --webgl1=1 — старый телефон
 ```
 
 ## Где что лежит
 
 ```
-main/                 main.script — сцены, камера, экраны; фабрики
+main/                 main.script — сцены, камера, экраны; фабрики; packs/ — что докачивается
 modules/battle/       бой без движка: правила, соперники, матч, управление бойцом игрока
 modules/view/         бойцы, камера, частицы, следы клинков, декорации
 modules/meta/         профиль, сохранение, награда за вход

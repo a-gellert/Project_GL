@@ -2,7 +2,7 @@ return {
 	you = "You", ["level_n"] = "Level %d", ["xp_n"] = "%d XP", scrap_short = "scrap", gears_short = "gears", gears = "Gears",
 	settings = "Settings", pause = "Paused", resume = "Resume", give_up = "Give up", on = "on", off = "off", language = "Language",
 	set_sound = "Sound", set_music = "Music", set_assist = "Aim assist", set_shake = "Screen shake", set_shadow = "Shadows", set_left = "Left-handed", set_sens = "Camera speed",
-	rotate = "Turn your phone", ad_fail = "The video did not load", for_video = "for a video",
+	loading = "Loading", ad_fail = "The video did not load", for_video = "for a video",
 	credits = "Animations: Kay Lousberg (KayKit, CC0). Icons: Lorc, Delapouite, Skoll, Sbed and others, game-icons.net, CC BY 3.0. Fonts: Oswald and Russo One, OFL.",
 	m_gear = "Gear", m_skills = "Skills", m_squad = "Squad", m_looks = "Looks", m_gift = "Daily reward", m_map = "Fight map",
 	m_cup = "Tournament", m_brawl = "Brawl", m_horde = "Horde",

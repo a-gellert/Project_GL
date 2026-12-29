@@ -16,6 +16,7 @@ Defold ищется в DEFOLD_HOME и обычных местах установ
 """
 import glob
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -90,7 +91,46 @@ def sync(src, dst):
                 os.remove(os.path.join(dst, path))
 
 
-def configure(stage, target, bench=False, main=None):
+PACKS = ("camp", "arenas")
+
+
+def packs_version(stage):
+    """Меняется вместе с содержимым: браузер не возьмёт старый пакет из кеша."""
+    h = hashlib.sha1()
+    for base, dirs, files in os.walk(os.path.join(stage, "assets")):
+        dirs.sort()
+        for f in sorted(files):
+            h.update(open(os.path.join(base, f), "rb").read())
+    return h.hexdigest()[:10]
+
+
+def split_packs(stage, dest):
+    """Общий архив докачки -> packs/<имя>.zip: список ресурсов (манифест) целиком, файлы только свои."""
+    graph = json.load(open(os.path.join(stage, "build", "default", "game.graph.json"), encoding="utf-8"))
+    nodes = {n["path"]: n for n in graph}
+    os.makedirs(os.path.join(dest, "packs"), exist_ok=True)
+    with zipfile.ZipFile(os.path.join(stage, "packs.zip")) as z:
+        names = {n.strip("/"): n for n in z.namelist()}
+        manifest = [n for n in names if n.endswith("dmanifest")]
+        for pack in PACKS:
+            mine, todo = set(), ["/main/packs/%s.collectionc" % pack]
+            while todo:
+                p = todo.pop()
+                if p in mine or p not in nodes:
+                    continue
+                mine.add(p)
+                todo += nodes[p].get("children", [])
+            files = sorted({names[nodes[p]["hexDigest"]] for p in mine if nodes[p].get("hexDigest") in names})
+            if not files:
+                sys.exit("Пустой пакет " + pack)
+            path = os.path.join(dest, "packs", pack + ".zip")
+            with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as out:
+                for n in [names[m] for m in manifest] + files:
+                    out.writestr(zipfile.ZipInfo(n.strip("/")), z.read(n), zipfile.ZIP_DEFLATED, 9)
+            print("  packs/%s.zip: %.2f МБ, файлов %d" % (pack, os.path.getsize(path) / 1048576, len(files)))
+
+
+def configure(stage, target, bench=False, main=None, compress=True):
     path = os.path.join(stage, "game.project")
     text = open(os.path.join(ROOT, "game.project"), encoding="utf-8").read()
     text = re.sub(r"htmlfile\s*=[^\r\n]*", "htmlfile = " + target["template"], text)
@@ -102,6 +142,11 @@ def configure(stage, target, bench=False, main=None):
         stub = os.path.join(stage, *target["stub"].split("/"))
         os.makedirs(os.path.dirname(stub), exist_ok=True)
         open(stub, "w", encoding="utf-8", newline="\n").write("return false\n")
+    if not main:
+        text += "\n[liveupdate]\nsettings = /liveupdate.settings\nenabled = 1\n\n[packs]\nversion = %s\n" % packs_version(stage)
+        open(os.path.join(stage, "liveupdate.settings"), "w", newline="\n").write(
+            "[liveupdate]\nmode = Zip\nzip-filepath = %s\nzip-filename = packs\nsave-zip-in-bundle-folder = 0\n" % stage.replace("\\", "/"))
+    text = text.replace("[project]\n", "[project]\ncompress_archive = %d\n" % compress, 1)
     if bench:
         text += "\n[game]\nbench = 1\n"
     if main:
@@ -145,14 +190,23 @@ def main():
     configure(stage, target, bench, opt.get("main"))
     out = os.path.join(stage, "dist")
     shutil.rmtree(out, ignore_errors=True)
-    steps = (["resolve"] if not libs_ready(stage, target) else []) + ["build", "bundle"]
-    cmd = [java, "-cp", jar, "com.dynamo.bob.Bob", "--root", stage, "--platform", "wasm-web",
-           "--architectures", "wasm-web", "--archive", "--variant", "debug" if debug else "release",
-           "--bundle-output", out] + steps
-    res = subprocess.run(cmd, cwd=stage, capture_output=True, text=True, encoding="utf-8", errors="replace")
-    if res.returncode != 0:
-        print((res.stdout + "\n" + res.stderr)[-6000:])
-        sys.exit("Сборка не прошла, код %d" % res.returncode)
+    packs = not opt.get("main")
+
+    def bob(folder, *steps):
+        cmd = [java, "-cp", jar, "com.dynamo.bob.Bob", "--root", stage, "--platform", "wasm-web",
+               "--architectures", "wasm-web", "--archive", "--texture-compression", "true",
+               "--variant", "debug" if debug else "release", "--liveupdate", "yes" if packs else "no",
+               "--bundle-output", folder] + list(steps)
+        res = subprocess.run(cmd, cwd=stage, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if res.returncode != 0:
+            print((res.stdout + "\n" + res.stderr)[-6000:])
+            sys.exit("Сборка не прошла, код %d" % res.returncode)
+
+    bob(out, *([] if libs_ready(stage, target) else ["resolve"]), "build", "bundle")
+    if packs:
+        # пакеты сжимаем сами: внутри них файлы дважды не сжаты
+        configure(stage, target, bench, None, compress=False)
+        bob(os.path.join(stage, "raw"), "build", "bundle")
 
     index = glob.glob(os.path.join(out, "*", "index.html"))
     if not index:
@@ -171,8 +225,13 @@ def main():
     for extra in target["drop"]:
         if os.path.exists(os.path.join(dest, extra)):
             os.remove(os.path.join(dest, extra))
+    if packs:
+        split_packs(stage, dest)
     files = [os.path.join(b, f) for b, _, fs in os.walk(dest) for f in fs]
-    print("%s: %.1f МБ, %.0f с" % (dest, sum(map(os.path.getsize, files)) / 1048576, time.time() - start))
+
+    def size(list_):
+        return sum(map(os.path.getsize, list_)) / 1048576
+    print("%s: %.1f МБ, до первого боя %.1f МБ, %.0f с" % (dest, size(files), size([f for f in files if os.sep + "packs" + os.sep not in f]), time.time() - start))
 
     if "--zip" in args:
         path = os.path.join(ROOT, target["zip"])

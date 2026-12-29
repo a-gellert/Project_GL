@@ -3,7 +3,7 @@ return {
 	you = "Ты", ["level_n"] = "Уровень %d", ["xp_n"] = "%d опыта", scrap_short = "лома", gears_short = "шест.", gears = "Шестерни",
 	settings = "Настройки", pause = "Пауза", resume = "Продолжить", give_up = "Сдаться", on = "вкл", off = "выкл", language = "Язык",
 	set_sound = "Звук", set_music = "Музыка", set_assist = "Помощь в прицеле", set_shake = "Тряска", set_shadow = "Тени", set_left = "Кнопки слева", set_sens = "Скорость камеры",
-	rotate = "Поверни телефон", ad_fail = "Ролик не загрузился", for_video = "за ролик",
+	loading = "Загружаю", ad_fail = "Ролик не загрузился", for_video = "за ролик",
 	credits = "Анимации: Kay Lousberg (KayKit, CC0). Значки: Lorc, Delapouite, Skoll, Sbed и другие, game-icons.net, CC BY 3.0. Шрифты: Oswald и Russo One, OFL.",
 	-- лагерь
 	m_gear = "Снаряжение", m_skills = "Навыки", m_squad = "Отряд", m_looks = "Внешность", m_gift = "Награда дня", m_map = "Карта боёв",

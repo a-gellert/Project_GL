@@ -1,5 +1,5 @@
 -- Лагерь между боями: дом, снаряжение, навыки, отряд, внешность, карта боёв, турнир, побоище, орда.
--- Слева на экране — сам боец (его рисует сцена), справа — панель.
+-- Слева на экране — сам боец (его рисует сцена), справа — панель. Стоя панель внизу, боец над ней.
 local K = require("gui.kit")
 local V = require("modules.ui.view")
 local app = require("modules.app")
@@ -45,10 +45,22 @@ local function top(title)
 	end
 end
 
+--- Свободная полоса над панелью: по ней main.script ставит камеру.
+local function view(low) app.view = { low = low, high = V.h - 112 } end
+
 --- Панель справа: возвращает левый край, правый край, верх, низ.
-local PW = 860
-local function side(w)
+--- Стоя — внизу во всю ширину; grow — странице нужен длинный список, панель растёт с экраном.
+local PW, PH = 860, 950
+local function more(x0, x1, w) return math.max(0, x1 - x0 - (w or PW)) end -- насколько панель шире обычной: столько же добавляется строкам
+local function side(w, grow)
 	w = w or PW
+	if V.tall() then
+		local x0, x1, y0 = 18, V.w - 18, 24
+		local y1 = y0 + (grow and math.max(PH, math.min(1240, V.h * 0.52)) or PH)
+		K.box(V.w / 2, (y1 + y0) / 2, x1 - x0, y1 - y0, "panel", nil, { a = 0.96 })
+		view(y1)
+		return x0, x1, y1, y0
+	end
 	local x1, y1, y0 = V.w - 18, V.h - 112, 18
 	K.box((x1 - w) + w / 2, (y1 + y0) / 2, w, y1 - y0, "panel", nil, { a = 0.96 })
 	return x1 - w, x1, y1, y0
@@ -88,8 +100,10 @@ end
 function M.home()
 	top()
 	local d = P.data
-	local x = 30
-	local logo = K.box(x + 190, V.h - 210, 400, 158, "logo")
+	local x, tall = 30, V.tall()
+	if tall then view(955) end
+	local logo = K.box(tall and V.w / 2 or x + 190, V.h - 210, 400, 158, "logo")
+	if tall and V.h < 1800 then gui.set_enabled(logo, false) end
 	if M.first ~= false then K.pop(logo, 0.7, 0.35) M.first = false end
 	-- места лагеря
 	local menu = {
@@ -99,14 +113,22 @@ function M.home()
 		{ "looks", "i_palette", t("m_looks") },
 	}
 	for i, m in ipairs(menu) do
-		local y = V.h - 372 - (i - 1) * 118
-		K.button({ id = m[1], x = x + 190, y = y, w = 380, h = 106, text = m[3], icon = m[2], left = true, size = 42, badge = m[4], on = function() go(m[1]) end })
+		if tall then
+			-- плитками в ряд над панелью боя
+			local w = (V.w - 48 - 36) / 4
+			local bx, y = 24 + w / 2 + (i - 1) * (w + 12), 762
+			K.button({ id = m[1], x = bx, y = y, w = w, h = 152, badge = m[4], on = function() go(m[1]) end })
+			K.icon(bx, y + 30, 78, m[2], col.text)
+			K.text(bx, y - 42, m[3], 32, col.text, { w = w - 28 })
+		else
+			K.button({ id = m[1], x = x + 190, y = V.h - 372 - (i - 1) * 118, w = 380, h = 106, text = m[3], icon = m[2], left = true, size = 42, badge = m[4], on = function() go(m[1]) end })
+		end
 	end
 	if app.gift_ready then
-		K.button({ id = "gift", x = x + 190, y = 92, w = 380, h = 106, kind = "green", text = t("m_gift"), icon = "i_gift", left = true, size = 40, badge = true, on = function() app.send("popup", "gift") end })
+		K.button({ id = "gift", x = tall and 24 + 250 or x + 190, y = tall and 896 or 92, w = tall and 500 or 380, h = tall and 92 or 106, kind = "green", text = t("m_gift"), icon = "i_gift", left = true, size = 40, badge = true, on = function() app.send("popup", "gift") end })
 	end
 	-- следующий бой
-	local w = 620
+	local w = tall and V.w - 48 or 620
 	local x1 = V.w - 24
 	local cx = x1 - w / 2
 	local n = math.min(career.FIGHTS, d.career + 1)
@@ -141,7 +163,7 @@ function M.home()
 		local b = K.button({ id = "fight", x = cx, y = py - 156, w = w - 70, h = 128, kind = "main", text = t("to_fight"), icon = "i_fight", size = 62, on = function() app.send("fight", { mode = "career", fight = n }) end })
 		gui.animate(b.bg, "color", hex("ffffff"), gui.EASING_LINEAR, 0.01)
 	end
-	K.button({ id = "map", x = x1 - 170, y = py + ph / 2 + 62, w = 340, h = 84, text = t("m_map"), icon = "i_arena", size = 34, on = function() go("career") end })
+	K.button({ id = "map", x = x1 - 170, y = tall and 896 or py + ph / 2 + 62, w = 340, h = tall and 92 or 84, text = t("m_map"), icon = "i_arena", size = 34, on = function() go("career") end })
 	-- другие бои
 	local bw = (w - 24) / 3
 	for i, m in ipairs(MODES) do
@@ -205,7 +227,7 @@ end
 
 function M.gear()
 	top(t("m_gear"))
-	local x0, x1, y1, y0 = side()
+	local x0, x1, y1, y0 = side(nil, true)
 	local d = P.data
 	local slot = M.slot
 	-- места
@@ -332,8 +354,8 @@ function M.skills()
 		K.box((x0 + x1) / 2, y, x1 - x0 - 56, 130, "card")
 		K.icon(x0 + 92, y, 84, ATTR_ICON[a], col.gold)
 		K.text(x0 + 152, y + 30, t("at_" .. a), 38, col.text, { pivot = "w", w = 330 })
-		K.text(x0 + 152, y - 12, t("at_" .. a .. "_d"), 25, col.dim, { pivot = "w", w = 440 })
-		K.bar(x0 + 148, y - 42, 440, 14, col.gold).set(v / stats.ATTR_MAX)
+		K.text(x0 + 152, y - 12, t("at_" .. a .. "_d"), 25, col.dim, { pivot = "w", w = 440 + more(x0, x1) })
+		K.bar(x0 + 148, y - 42, 440 + more(x0, x1), 14, col.gold).set(v / stats.ATTR_MAX)
 		K.text(x1 - 218, y, v, 50, col.text)
 		local can = d.points > 0 and v < stats.ATTR_MAX
 		K.button({ id = "add_" .. a, x = x1 - 106, y = y, w = 118, h = 100, kind = can and "main" or "steel", off = not can, text = "+", size = 64, on = function() if P.spend_point(a) then app.send("sound", "level") end redraw() end })
@@ -352,7 +374,7 @@ end
 -- ================================================================== ОТРЯД
 function M.squad()
 	top(t("m_squad"))
-	local x0, x1, y1, y0 = side()
+	local x0, x1, y1, y0 = side(nil, true)
 	local d = P.data
 	K.text(x0 + 44, y1 - 50, t("squad_n", #d.squad, db.SQUAD_MAX), 36, col.gold, { pivot = "w", w = 520 })
 	local h = (y1 - y0 - 110) / #db.mercs
@@ -373,7 +395,7 @@ function M.squad()
 				redraw()
 			end })
 		else
-			K.text(x0 + 154, y - 14, t("md_" .. m.id), 26, col.dim, { pivot = "w", w = 400, wrap = true, h = 60 })
+			K.text(x0 + 154, y - 14, t("md_" .. m.id), 26, col.dim, { pivot = "w", w = 400 + more(x0, x1), wrap = true, h = 60 })
 			if m.tier > P.tier() then K.button({ x = x1 - 160, y = y, w = 240, h = 92, off = true, text = t("arena_n", m.tier), icon = "i_lock", size = 30 })
 			else
 				local ok = d.scrap >= m.price and d.gears >= (m.gears or 0)
@@ -399,14 +421,14 @@ function M.looks()
 		K.icon(x0 + 82, y, 64, LOOK_ICON[k], col.gold)
 		K.text(x0 + 130, y, t("l_" .. k), 32, col.dim, { pivot = "w", w = 150 })
 		K.button({ id = k .. "_prev", x = x0 + 336, y = y, w = 92, h = 90, text = "<", size = 46, on = function() set(k, list[(at - 2) % #list + 1]) end })
-		K.text(x0 + 510, y, t(k .. "_" .. L[k]), 34, col.text, { w = 230 })
+		K.text((x0 + 336 + x1 - 90) / 2, y, t(k .. "_" .. L[k]), 34, col.text, { w = x1 - x0 - 550 })
 		K.button({ id = k .. "_next", x = x1 - 90, y = y, w = 92, h = 90, text = ">", size = 46, on = function() set(k, list[at % #list + 1]) end })
 	end
 	for i, k in ipairs({ "skin", "hair_color", "cloth", "accent" }) do
 		local y = y1 - 464 - (i - 1) * 126
 		local list = items.look[k]
 		K.text(x0 + 44, y + 44, t("l_" .. k), 28, col.dim, { pivot = "w", w = 500 })
-		local step = math.min(82, (x1 - x0 - 70) / #list)
+		local step = math.min(V.tall() and 98 or 82, (x1 - x0 - 70) / #list)
 		for j, c in ipairs(list) do
 			local bx = x0 + 44 + (j - 0.5) * step
 			if L[k] == j then K.box(bx, y - 12, step - 2, 76, "round", col.gold) end
@@ -421,7 +443,7 @@ end
 function M.career()
 	top(t("m_map"))
 	local d = P.data
-	local x0, x1, y1, y0 = side(1010)
+	local x0, x1, y1, y0 = side(1010, true)
 	local ai = M.map or math.min(3, math.floor(d.career / 8) + 1)
 	local tw = (x1 - x0 - 56) / 3
 	for i, a in ipairs(career.arenas) do
@@ -438,8 +460,8 @@ function M.career()
 		local won, cur = n <= d.career, n == d.career + 1
 		K.box((x0 + x1) / 2, y, x1 - x0 - 48, h - 8, cur and "card_on" or won and "card" or "panel_dark")
 		K.icon(x0 + 74, y, h * 0.62, won and "i_check" or cur and KIND[f.kind] or "i_lock", won and col.green or cur and col.gold or hex("7a6d5e"))
-		K.text(x0 + 124, y + h * 0.18, t("fight_n", n) .. " · " .. t("kind_" .. f.kind) .. (f.allies and " · " .. t("with_squad", f.allies) or ""), 24, col.dim, { pivot = "w", w = 540 })
-		K.text(x0 + 124, y - h * 0.18, (won or cur) and foes_text(f) or "?", 30, (won or cur) and col.text or col.dim, { pivot = "w", w = 540 })
+		K.text(x0 + 124, y + h * 0.18, t("fight_n", n) .. " · " .. t("kind_" .. f.kind) .. (f.allies and " · " .. t("with_squad", f.allies) or ""), 24, col.dim, { pivot = "w", w = 540 + more(x0, x1, 1010) })
+		K.text(x0 + 124, y - h * 0.18, (won or cur) and foes_text(f) or "?", 30, (won or cur) and col.text or col.dim, { pivot = "w", w = 540 + more(x0, x1, 1010) })
 		if won or cur then
 			K.icon(x1 - 330, y, 36, "cur_scrap", col.white)
 			K.text(x1 - 306, y, num(won and f.scrap * career.REPLAY or f.scrap), 30, col.gold, { pivot = "w" })

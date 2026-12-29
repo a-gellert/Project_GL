@@ -353,7 +353,7 @@ function M.update(m, dt)
 		emit(m, e)
 	end
 	if m.phase == "intro" then
-		if m.t >= M.INTRO then m.w.peace = false phase(m, "fight") end
+		if m.t >= (m.intro or M.INTRO) then m.w.peace = false phase(m, "fight") end
 	elseif m.phase == "fight" then
 		m.time = m.time + dt
 		if not m.player.alive then

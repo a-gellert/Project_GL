@@ -20,7 +20,9 @@ local audio = require("modules.platform.audio")
 local portal = require("modules.platform.portal")
 local i18n = require("modules.platform.i18n")
 local bridge = require("modules.platform.test_bridge")
+local V = require("modules.ui.view")
 local sets = require("modules.view.sets")
+local packs = require("modules.view.packs")
 local t = i18n.t
 
 local v3 = vmath.vector3
@@ -36,13 +38,19 @@ local fights_done = 0
 local function rev() app.rev = (app.rev or 0) + 1 end
 local function redraw() app.dirty = true end
 
--- Тени рисуют каждого бойца второй раз. Если кадров мало, игра сама обходится без них до конца сеанса.
+-- Тени рисуют каждого бойца второй раз. Если кадров мало, игра сама обходится без них до конца сеанса,
+-- а потом дважды делает картинку мельче (pitLow в res/web/pit.js).
 local function quality() msg.post("@render:", "set_quality", { shadows = P.data.settings.shadow ~= false and not app.slow }) end
-local lag_t = 0
+local lag_t, smaller = 0, 0
 local function watch_speed(real)
-	if app.slow or P.data.settings.shadow == false then return end
+	if smaller >= 2 or sys.get_engine_info().is_debug then return end
 	lag_t = math.max(0, lag_t + (real > 1 / 28 and real or -real * 0.7))
-	if lag_t > 5 then app.slow = true quality() end
+	if lag_t < 2.5 then return end
+	lag_t = 0
+	if not app.slow and P.data.settings.shadow ~= false then app.slow = true quality() return end
+	smaller = smaller + 1
+	local ok, r = pcall(function() return html5 and tonumber(html5.run("window.pitLow ? pitLow() : '0'")) or 0 end)
+	if ok and r and r > 0 then app.dpr = r else smaller = 2 end
 end
 
 function app.ad_scrap() return ({ 90, 190, 360 })[P.tier()] end
@@ -82,12 +90,33 @@ local SHOT = { -- откуда смотрит камера: дом — боец 
 	other = { v3(1.5, 1.7, 4.9), v3(1.15, 1.1, 0) },
 }
 
+-- Вертикальный экран: панель внизу, боец над ней. Камера отходит и наклоняется так, чтобы он занял
+-- свободную полосу app.view (её меряет gui/camp.lua). Числа — высота полосы и её середина в метрах.
+local TALL = { home = { 2.7, 1.05 }, looks = { 1.75, 1.35 }, career = { 3.4, 1.05 }, other = { 2.6, 1.05 } }
+local TALL_FOV = 0.9
+local function camp_shot(page)
+	local w = app.view
+	if not V.tall() or not w then
+		cam.c.fov_max = nil
+		local s = SHOT[page] or SHOT.other
+		return s[1], s[2]
+	end
+	cam.c.fov_max = TALL_FOV
+	local h, mid = unpack(TALL[page] or TALL.other)
+	local tg = math.tan(TALL_FOV / 2)
+	local d = h * V.h / ((w.high - w.low) * 2 * tg)
+	local eye = 1.75
+	local a = math.atan((mid - eye) / d) - math.atan(((w.high + w.low) / V.h - 1) * tg)
+	return v3(0, eye, d), v3(0, eye + d * math.tan(a), 0)
+end
+
 local neighbours
 -- Переход между сценами: экран темнеет, сцена меняется, экран светлеет.
 local function curtain(work)
 	if app.busy then return end
 	app.busy, app.curtain = true, true
-	timer.delay(app.screen == "boot" and 0 or 0.2, false, function() work(function() app.busy, app.curtain = false, false end) end)
+	timer.delay(0.8, false, function() if app.busy then app.loading = true end end) -- сцена ещё качается
+	timer.delay(app.screen == "boot" and 0 or 0.2, false, function() work(function() app.busy, app.curtain, app.loading = false, false, nil end) end)
 end
 
 local function enter_camp(page)
@@ -101,9 +130,9 @@ local function enter_camp(page)
 	dress()
 	neighbours()
 	spin = 0
-	local s = SHOT.home
+	local eye, look = camp_shot("home")
 	cam.zoom(0)
-	cam.jump(s[1] + v3(-2.5, 1.2, 2.5), s[2])
+	cam.jump(eye + v3(-2.5, 1.2, 2.5), look)
 	audio.music("camp")
 	audio.crowd(0)
 	app.gift_ready = gifts.ready(P.data, app.today)
@@ -166,9 +195,9 @@ end
 
 local function camp_update(dt)
 	local page = app.page
-	local s = SHOT[page] or SHOT.other
+	local eye, look = camp_shot(page)
 	local y0 = sets.podium()
-	cam.fly(CAM_GO, CAM, s[1] + v3(0, y0, 0), s[2] + v3(0, y0, 0), dt, 3.4)
+	cam.fly(CAM_GO, CAM, eye + v3(0, y0, 0), look + v3(0, y0, 0), dt, 3.4)
 	spin_v = spin_v + (app.spin or 0) * 14
 	app.spin = nil
 	spin_v = spin_v * math.exp(-9 * dt)
@@ -219,11 +248,12 @@ local function start_fight(req)
 		for _, o in ipairs(others) do battle.drop_view(o.v) end
 		others = {}
 		msg.post("@render:", "set_theme", { id = arena })
-		battle.crowd_url = sets.crowd()
 		sets.gate(true, true)
 		timer.delay(0.9, false, shut_gate)
 		app.req = req
 		app.match = match.new(req, hero_kit(), app.seed or math.floor(socket.gettime() * 1000) % 1000000)
+		-- самый первый бой в жизни игрока начинается без долгого выхода на арену
+		if d.fights == 0 then app.match.intro = 0.6 end
 		app.pilot = pilot.new()
 		app.order = "charge"
 		app.hurt, app.hurt_from, app.tired, app.floats, app.result = 0, nil, nil, {}, nil
@@ -233,7 +263,7 @@ local function start_fight(req)
 		ctl.reset()
 		battle.start(app.match)
 		local p = app.match.player
-		cam.c.yaw, cam.c.pitch, cam.c.tx = p.face + 0.12, cam.PITCH, nil
+		cam.c.yaw, cam.c.pitch, cam.c.tx, cam.c.fov_max = p.face + 0.12, cam.PITCH, nil, nil
 		cam.zoom(0)
 		audio.music(arena == "dune_colosseum" and "fight2" or "fight")
 		audio.play("horn")
@@ -241,7 +271,7 @@ local function start_fight(req)
 		if m.mode == "career" then app.say(t("fight_n", req.fight), m.boss and t("n_" .. m.boss.name) or t("kind_" .. m.fight.kind))
 		elseif m.mode == "tournament" then app.say(t("cup_round_1"), t("your_kit", t("i_weapon_" .. m.kit.weapon)))
 		else app.say(t("m_" .. m.mode)) end
-		if app.clicked then app.lock_mouse(true) end
+		app.lock_mouse(true) -- мышь перейдёт к игре с первым же нажатием
 		rev()
 	end) end)
 end
@@ -386,7 +416,7 @@ local function fight_update(real)
 	if not s.shake then cam.c.trauma = 0 end
 	local opt = {}
 	if m.phase == "intro" then
-		local e = 1 - math.min(1, intro_t / 1.5)
+		local e = 1 - math.min(1, intro_t / math.min(1.5, m.intro or 1.5))
 		e = e * e
 		opt.dist, opt.up = 1 + e * 1.3, 0.62
 		cam.c.pitch = cam.PITCH + e * 0.3
@@ -650,7 +680,6 @@ function init(self)
 	pick_lang()
 	battle.init({ root = "/factories#root", body = "/factories#body", trail = "/factories#trail", bolt = "/factories#bolt", javelin = "/factories#javelin", netball = "/factories#netball", vent = "/factories#vent", vent_warn = "/factories#vent_warn" })
 	fx.init("/factories#fx")
-	sets.init()
 	msg.post(CAM, "acquire_camera_focus")
 	window.set_listener(function(_, ev)
 		if ev == window.WINDOW_EVENT_FOCUS_LOST then audio.set_hidden(true) app.send("pause")
@@ -672,6 +701,17 @@ local function first_screen()
 	-- новичок сразу дерётся, лагерь увидит после первого боя
 	if P.data.fights == 0 and sys.get_config_int("game.skip_first", 0) == 0 then start_fight({ mode = "career", fight = 1 })
 	else enter_camp() end
+	-- лагерь и другие арены качаются, пока игрок дерётся
+	timer.delay(1, false, function() packs.need("camp", function() packs.need("arenas") end) end)
+end
+
+local ITEMS = { key = "items" }
+function on_message(self, id, m, sender)
+	if not sets.message(id, m, sender) then return end
+	if app.items_atlas then
+		go.set("/ui#ui", "textures", app.items_atlas, ITEMS)
+		app.items_atlas = nil
+	end
 end
 
 local ready_t
@@ -687,7 +727,6 @@ function update(self, dt)
 	for _, c in ipairs(app.take()) do
 		if DO[c[1]] then DO[c[1]](c[2]) end
 	end
-	if app.gate and app.screen == "fight" and not app.paused then DO.pause() end
 	if portal.ad_active() then audio.update(dt) return end
 	if app.screen == "camp" then camp_update(dt)
 	elseif app.screen == "fight" then fight_update(dt)

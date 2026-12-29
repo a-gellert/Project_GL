@@ -1,4 +1,5 @@
 -- Звук. Молчит, если звук выключил игрок, площадка, реклама или свёрнута вкладка: причины считаются отдельно.
+local packs = require("modules.view.packs")
 local M = { on = {} }
 
 local reasons = {}          -- почему молчим
@@ -29,7 +30,12 @@ function M.set_hidden(v) set("hidden", v) end
 
 function M.configure(s) users.sound, users.music = s.sound ~= false, s.music ~= false end
 
-local function url(name) return msg.url("main", "/audio", name) end
+-- две мелодии приходят с пакетами (modules/view/packs.lua): пока пакета нет, вместо них тишина
+local PACK = { music_camp = "camp", music_fight2 = "arenas" }
+local function url(name)
+	if PACK[name] then return msg.url("pack_" .. PACK[name], "/pack", name) end
+	return msg.url("main", "/audio", name)
+end
 
 --- gain — громче или тише обычного, speed — выше или ниже.
 function M.play(name, gain, speed)
@@ -62,6 +68,8 @@ function M.music(name) M.want = name end
 function M.update(dt)
 	crowd_update(dt)
 	local want = users.music and M.want or nil
+	local pack = want and PACK["music_" .. want]
+	if pack and not packs.have(pack) then want = nil end
 	if track ~= want then
 		vol = vol - dt * 1.4
 		if vol <= 0 or not track then

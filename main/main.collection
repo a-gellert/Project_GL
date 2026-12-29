@@ -16,6 +16,10 @@ instances {
   prototype: "/main/sets.go"
 }
 instances {
+  id: "packs"
+  prototype: "/main/packs.go"
+}
+instances {
   id: "audio"
   prototype: "/main/audio.go"
 }

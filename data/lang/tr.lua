@@ -2,7 +2,7 @@ return {
 	you = "Sen", ["level_n"] = "Seviye %d", ["xp_n"] = "%d XP", scrap_short = "hurda", gears_short = "çark", gears = "Çark",
 	settings = "Ayarlar", pause = "Durdu", resume = "Devam", give_up = "Pes et", on = "açık", off = "kapalı", language = "Dil",
 	set_sound = "Ses", set_music = "Müzik", set_assist = "Nişan yardımı", set_shake = "Sarsıntı", set_shadow = "Gölgeler", set_left = "Solak düzeni", set_sens = "Kamera hızı",
-	rotate = "Telefonu çevir", ad_fail = "Video yüklenmedi", for_video = "video izle",
+	loading = "Yükleniyor", ad_fail = "Video yüklenmedi", for_video = "video izle",
 	credits = "Animasyonlar: Kay Lousberg (KayKit, CC0). İkonlar: Lorc, Delapouite, Skoll, Sbed ve diğerleri, game-icons.net, CC BY 3.0. Yazı tipleri: Oswald ve Russo One, OFL.",
 	m_gear = "Eşya", m_skills = "Yetenek", m_squad = "Ekip", m_looks = "Stil", m_gift = "Günlük ödül", m_map = "Harita",
 	m_cup = "Turnuva", m_brawl = "Kavga", m_horde = "Sürü",

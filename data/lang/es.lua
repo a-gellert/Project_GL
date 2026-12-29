@@ -2,7 +2,7 @@ return {
 	you = "Tú", ["level_n"] = "Nivel %d", ["xp_n"] = "%d XP", scrap_short = "chatarra", gears_short = "eng.", gears = "Engranes",
 	settings = "Ajustes", pause = "Pausa", resume = "Seguir", give_up = "Rendirse", on = "sí", off = "no", language = "Idioma",
 	set_sound = "Sonido", set_music = "Música", set_assist = "Ayuda de mira", set_shake = "Temblor", set_shadow = "Sombras", set_left = "Modo zurdo", set_sens = "Giro de cámara",
-	rotate = "Gira el teléfono", ad_fail = "El video no cargó", for_video = "por un video",
+	loading = "Cargando", ad_fail = "El video no cargó", for_video = "por un video",
 	credits = "Animaciones: Kay Lousberg (KayKit, CC0). Iconos: Lorc, Delapouite, Skoll, Sbed y otros, game-icons.net, CC BY 3.0. Fuentes: Oswald y Russo One, OFL.",
 	m_gear = "Equipo", m_skills = "Talentos", m_squad = "Banda", m_looks = "Pinta", m_gift = "Premio diario", m_map = "Mapa",
 	m_cup = "Torneo", m_brawl = "Bronca", m_horde = "Horda",

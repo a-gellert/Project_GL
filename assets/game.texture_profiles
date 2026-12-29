@@ -1,0 +1,33 @@
+path_settings {
+  path: "/assets/icons/items.atlas"
+  profile: "items"
+}
+path_settings {
+  path: "**"
+  profile: "plain"
+}
+profiles {
+  name: "items"
+  platforms {
+    os: OS_ID_GENERIC
+    formats {
+      format: TEXTURE_FORMAT_RGBA
+      compressor: "Uncompressed"
+      compressor_preset: "UNCOMPRESSED"
+    }
+    mipmaps: false
+    max_texture_size: 1024
+  }
+}
+profiles {
+  name: "plain"
+  platforms {
+    os: OS_ID_GENERIC
+    formats {
+      format: TEXTURE_FORMAT_RGBA
+      compressor: "Uncompressed"
+      compressor_preset: "UNCOMPRESSED"
+    }
+    mipmaps: false
+  }
+}

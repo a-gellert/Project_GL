@@ -1,0 +1,6 @@
+name: "pack_camp"
+instances {
+  id: "pack"
+  prototype: "/main/packs/camp.go"
+}
+scale_along_z: 0

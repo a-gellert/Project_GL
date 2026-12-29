@@ -93,19 +93,20 @@ function M.build()
 	end
 	-- толпа
 	local cx = V.w / 2
-	h.fav_bg = K.box(cx, V.h - 34, 470, 44, "ribbon", K.hex("0b0807", 0.7))
-	h.fav = K.bar(cx - 150, V.h - 34, 300, 16, col.gold)
-	h.fav_i = K.icon(cx - 178, V.h - 34, 44, "i_horn", col.gold)
-	h.gift_i = K.icon(cx + 184, V.h - 34, 40, "i_gift", col.gold)
-	h.title = K.text(cx, V.h - 78, "", 32, col.text, { w = 700 })
+	local top = V.h - V.drop() -- на вертикальном экране полоски бойца занимают всю ширину: толпа под ними
+	h.fav_bg = K.box(cx, top - 34, 470, 44, "ribbon", K.hex("0b0807", 0.7))
+	h.fav = K.bar(cx - 150, top - 34, 300, 16, col.gold)
+	h.fav_i = K.icon(cx - 178, top - 34, 44, "i_horn", col.gold)
+	h.gift_i = K.icon(cx + 184, top - 34, 40, "i_gift", col.gold)
+	h.title = K.text(cx, top - 78, "", 32, col.text, { w = 700 })
 	-- именной соперник
-	h.boss_y = V.h - 122
+	h.boss_y = top - 122
 	h.boss = K.bar(cx - 300, h.boss_y, 600, 24, col.hp, { late = true })
 	h.boss_t = K.text(cx, h.boss_y + 1, "", 28, col.white, { w = 560 })
 	h.boss.show(false)
 	-- пауза и приказы
 	K.button({ id = "pause", x = V.w - 66, y = V.h - 62, w = 92, h = 88, icon = "i_pause", on = function() app.send("pause") end })
-	h.order_x, h.order_y = 80, V.h - 210
+	h.order_x, h.order_y = 80, top - 210
 	h.order = nil
 	-- метки бойцов
 	h.marks = {}
@@ -267,7 +268,7 @@ local function orders(m)
 	K.close("orders")
 	if not key then return end
 	K.open("orders")
-	local y = V.h - 200
+	local y = V.h - V.drop() - 200
 	if app.touch then
 		local nxt = { charge = "follow", follow = "hold", hold = "charge" }
 		K.button({ id = "order", x = 150, y = y, w = 250, h = 84, text = t("o_" .. key), icon = ORDER[key], size = 32, on = function() app.send("order", nxt[key]) end })

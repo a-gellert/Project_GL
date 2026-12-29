@@ -1,0 +1,6 @@
+name: "pack_arenas"
+instances {
+  id: "pack"
+  prototype: "/main/packs/arenas.go"
+}
+scale_along_z: 0

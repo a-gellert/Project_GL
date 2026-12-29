@@ -26,6 +26,9 @@ max_instances = 2048
 [collection_proxy]
 max_count = 4
 
+[graphics]
+texture_profiles = /assets/game.texture_profiles
+
 [model]
 max_count = 1024
 

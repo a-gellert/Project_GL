@@ -1,6 +1,7 @@
 -- Камера: за плечом в бою, перелёты между местами лагеря, тряска, наезд. yaw — куда смотрит (как face у бойца).
 local M = {}
 M.FOV = 0.92
+M.FOV_MAX = 1.42 -- вертикальный телефон: шире картинка уже гнётся
 local sin, cos, exp, sqrt, min, max = math.sin, math.cos, math.exp, math.sqrt, math.min, math.max
 
 M.PITCH = 0.44 -- обычный наклон в бою
@@ -42,7 +43,7 @@ local function apply(id, comp, dt)
 	c.fov = c.fov + (M.FOV * (1 - c.zoom) - c.fov) * (1 - exp(-8 * dt))
 	-- на узком экране держим ширину обзора
 	local fov = c.fov
-	if c.aspect < 1.5 then fov = 2 * math.atan(math.tan(fov / 2) * 1.5 / c.aspect) end
+	if c.aspect < 1.5 then fov = min(c.fov_max or M.FOV_MAX, 2 * math.atan(math.tan(fov / 2) * 1.5 / c.aspect)) end
 	c.fov_now = fov
 	if c.set_fov ~= fov then c.set_fov = fov go.set(comp, "fov", fov) end
 end

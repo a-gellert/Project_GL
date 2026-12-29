@@ -78,7 +78,7 @@ function M.revive()
 end
 
 function M.gift()
-	local w, h = 1180, 660
+	local w, h = math.min(1180, V.w - 36), 660
 	local cx, cy = frame(w, h, t("gift_t"))
 	close_button(cx, cy, w, h)
 	local day = gifts.day_index(P.data)
@@ -203,17 +203,6 @@ function M.banner(b)
 	K.fade_in(K.box(V.w / 2, y, 1100, b.sub and 190 or 130, "ribbon", hex("0b0807", 0.66)), 0.12)
 	K.pop(K.text(V.w / 2, y + (b.sub and 26 or 0), b.text, 92, hex(BAN[b.kind] or BAN.info), { w = 1000 }), 1.9, 0.25)
 	if b.sub then K.fade_in(K.text(V.w / 2, y - 54, b.sub, 40, col.text, { w = 960 }), 0.25, 0.12) end
-end
-
-function M.portrait()
-	local g = K.open("gate")
-	g.modal = true
-	K.box(V.w / 2, V.h / 2, V.w * 3, V.h * 3, "white", hex("17110d", 1))
-	local s = V.w / 1440
-	K.box(V.w / 2, V.h / 2 + 330 * s, 760, 300, "logo")
-	local n = K.box(V.w / 2, V.h / 2 - 20, 300, 300, "i_vibro", col.gold)
-	gui.animate(n, "euler.z", 90, gui.EASING_INOUTBACK, 1.1, 0.5, nil, gui.PLAYBACK_LOOP_PINGPONG)
-	K.text(V.w / 2, V.h / 2 - 330 * s, t("rotate"), 84, col.text, { w = V.w - 160 })
 end
 
 return M

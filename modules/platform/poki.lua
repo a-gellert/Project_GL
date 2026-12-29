@@ -3,7 +3,6 @@
 
 local M = {}
 
-local is_initialized = false
 local gameplay_active = false
 
 -- Constants matching extension-poki-sdk
@@ -18,13 +17,7 @@ function M.is_available()
     return _G.poki_sdk ~= nil
 end
 
-function M.init()
-    if is_initialized then return end
-    is_initialized = true
-
-    -- Ensure gameLoadingFinished is flagged
-    M.game_loading_finished()
-end
+function M.init() end
 
 function M.game_loading_finished()
     if _G.html5 and _G.html5.run then

@@ -47,8 +47,8 @@ local function show(c)
 	local key = (app.touch and "tip_" or "tipk_") .. c.id
 	if app.touch and profile.data.settings.left and i18n.has(key .. "_l") then key = key .. "_l" end
 	local s = i18n.t(key)
-	local w = math.min(980, K.text_w(s, 38) + 190)
-	local x, y = V.w / 2, V.h - 206
+	local w = math.min(980, V.w - 60, K.text_w(s, 38) + 190)
+	local x, y = V.w / 2, V.h - V.drop() - (V.drop() > 0 and 330 or 206)
 	local a = K.box(x, y, w, 100, "panel_dark", nil, { a = 0.94 })
 	K.icon(x - w / 2 + 62, y, 66, c.icon, K.C.gold)
 	K.text(x - w / 2 + 110, y, s, 38, K.C.text, { pivot = "w", w = w - 150 })
